@@ -1,0 +1,182 @@
+# ego-planner-swarm 在开发机上的本地改动。上游是 ros2_version 分支，提交
+# 23a8d5a191711dd65633df689bd00f55d4dea8f9。040-chain-deps.sh 在克隆之后用 git apply 应用这个文件。
+# 2026-12-11 从开发机的 ~/sim2real/third_party/ego-planner-swarm 导出（git diff）。
+# 开发机上有了新的改动时重新导出，并连同上面的提交号一起更新。
+#
+# 改动分两类：
+#   Jazzy 兼容（3 个文件）：cv_bridge 的头文件由 cv_bridge.h 改为 cv_bridge.hpp
+#   M2b 链路补丁（3 个文件）：
+#     ego_replan_fsm.cpp     航点循环回首后不再清零触发器；落在膨胀障碍内的局部目标外推到最近的自由点
+#     dyn_a_star.cpp         端点落在障碍里时向起点回拉并限幅；搜索时限由 0.2 秒放宽到 5 秒
+#     bspline_optimizer.cpp  A* 搜索的分辨率由 0.1 改为 0.25
+#
+diff --git a/src/planner/bspline_opt/src/bspline_optimizer.cpp b/src/planner/bspline_opt/src/bspline_optimizer.cpp
+index 728d3c0..d8a8060 100755
+--- a/src/planner/bspline_opt/src/bspline_optimizer.cpp
++++ b/src/planner/bspline_opt/src/bspline_optimizer.cpp
+@@ -578,7 +578,7 @@ namespace ego_planner
+     {
+       // cout << "in=" << in.transpose() << " out=" << out.transpose() << endl;
+       Eigen::Vector3d in(init_points.col(segment_ids[i].first)), out(init_points.col(segment_ids[i].second));
+-      if (a_star_->AstarSearch(/*(in-out).norm()/10+0.05*/ 0.1, in, out))
++      if (a_star_->AstarSearch(/*(in-out).norm()/10+0.05*/ 0.25, in, out))
+       {
+         a_star_pathes.push_back(a_star_->getPath());
+       }
+@@ -1376,7 +1376,7 @@ namespace ego_planner
+       {
+         /*** a star search ***/
+         Eigen::Vector3d in(cps_.points.col(segment_ids[i].first)), out(cps_.points.col(segment_ids[i].second));
+-        if (a_star_->AstarSearch(/*(in-out).norm()/10+0.05*/ 0.1, in, out))
++        if (a_star_->AstarSearch(/*(in-out).norm()/10+0.05*/ 0.25, in, out))
+         {
+           a_star_pathes.push_back(a_star_->getPath());
+         }
+diff --git a/src/planner/drone_detect/include/drone_detect/drone_detector.h b/src/planner/drone_detect/include/drone_detect/drone_detector.h
+index 512e1c6..ee8d239 100755
+--- a/src/planner/drone_detect/include/drone_detect/drone_detector.h
++++ b/src/planner/drone_detect/include/drone_detect/drone_detector.h
+@@ -23,7 +23,7 @@
+ #include <opencv2/highgui/highgui.hpp>
+ #include <opencv2/opencv.hpp>
+ #include <opencv2/core/eigen.hpp>
+-#include <cv_bridge/cv_bridge.h>
++#include <cv_bridge/cv_bridge.hpp>
+ 
+ namespace detect
+ {
+diff --git a/src/planner/path_searching/src/dyn_a_star.cpp b/src/planner/path_searching/src/dyn_a_star.cpp
+index 89e5431..cf69495 100755
+--- a/src/planner/path_searching/src/dyn_a_star.cpp
++++ b/src/planner/path_searching/src/dyn_a_star.cpp
+@@ -93,11 +93,26 @@ bool AStar::ConvertToIndexAndAdjustStartEndPoints(Vector3d start_pt, Vector3d en
+     if (!Coord2Index(start_pt, start_idx) || !Coord2Index(end_pt, end_idx))
+         return false;
+ 
++    /* M2b patch (票98 修复②,2026-10-05,m2b_loop-1005-140947 实勘):端点占格漂移
++     * 两处治理「目标进墙即死锁」。实锤:下一密化目标出洞入墙后,原端点漂移方向=
++     * (end_pt-start_pt) 背离起点=向墙体深处走,厚墙内永无自由格,一路走出节点池
++     * (Ran out of pool index=200 池缘,漂 25m+ 穿岩)→A* 永久 error×260→停滞看门狗
++     * 收尸;FSM free-cell 平移(0.25-0.79m)只救 LT 本身,救不了段内 A*。修:
++     * ①端点占格漂移改为向起点回拉(取自由侧),限幅 GOAL_DRIFT_CAP_M=1.5m
++     *   (≈6 步×0.25;超出仍占=真深埋,快速失败优于 25m 盲漂);
++     * ②起点占格漂移方向不变(背离终点=原路退出,方向本就正确),同样加限幅,
++     *   防同类池缘盲漂。 */
++    constexpr double GOAL_DRIFT_CAP_M = 1.5;
++    const int max_drift_steps = static_cast<int>(std::ceil(GOAL_DRIFT_CAP_M / step_size_));
++
+     if (checkOccupancy(Index2Coord(start_idx)))
+     {
+         // RCLCPP_WARN(rclcpp::get_logger("ConvertToIndexAndAdjustStartEndPoints"), "Start point is insdide an obstacle.");
++        int steps = 0;
+         do
+         {
++            if (++steps > max_drift_steps)
++                return false;
+             start_pt = (start_pt - end_pt).normalized() * step_size_ + start_pt;
+             if (!Coord2Index(start_pt, start_idx))
+                 return false;
+@@ -107,9 +122,12 @@ bool AStar::ConvertToIndexAndAdjustStartEndPoints(Vector3d start_pt, Vector3d en
+     if (checkOccupancy(Index2Coord(end_idx)))
+     {
+         // RCLCPP_WARN(rclcpp::get_logger("ConvertToIndexAndAdjustStartEndPoints"), "End point is insdide an obstacle.");
++        int steps = 0;
+         do
+         {
+-            end_pt = (end_pt - start_pt).normalized() * step_size_ + end_pt;
++            if (++steps > max_drift_steps)
++                return false;
++            end_pt = (start_pt - end_pt).normalized() * step_size_ + end_pt;  // M2b: 向起点回拉(原=背离起点,厚墙内永无自由格)
+             if (!Coord2Index(end_pt, end_idx))
+                 return false;
+         } while (checkOccupancy(Index2Coord(end_idx)));
+@@ -233,9 +251,9 @@ bool AStar::AstarSearch(const double step_size, Vector3d start_pt, Vector3d end_
+                     }
+                 }
+         rclcpp::Time time_2 = rclcpp::Clock().now();
+-        if ((time_2 - time_1).seconds() > 0.2)
++        if ((time_2 - time_1).seconds() > 5.0) // 日期制(2026-10-04,t62/tour 实勘):隧道绕障搜索 1s 仍穷不尽(成功轮=1s内偶得),放宽 5s 提高绕障可靠性;正常搜索毫秒级返回不受影响
+         {
+-            RCLCPP_WARN(rclcpp::get_logger("AstarSearch"), "Failed in A star path searching !!! 0.2 seconds time limit exceeded.");
++            RCLCPP_WARN(rclcpp::get_logger("AstarSearch"), "Failed in A star path searching !!! 5.0 seconds time limit exceeded.");
+             return false;
+         }
+     }
+diff --git a/src/planner/plan_env/include/plan_env/grid_map.h b/src/planner/plan_env/include/plan_env/grid_map.h
+index cd238a4..883277c 100755
+--- a/src/planner/plan_env/include/plan_env/grid_map.h
++++ b/src/planner/plan_env/include/plan_env/grid_map.h
+@@ -3,7 +3,7 @@
+ 
+ #include <Eigen/Eigen>
+ #include <Eigen/StdVector>
+-#include <cv_bridge/cv_bridge.h>
++#include <cv_bridge/cv_bridge.hpp>
+ #include <geometry_msgs/msg/pose_stamped.hpp>
+ #include <iostream>
+ #include <random>
+diff --git a/src/planner/plan_manage/src/ego_replan_fsm.cpp b/src/planner/plan_manage/src/ego_replan_fsm.cpp
+index 78d5eee..0e9e32d 100755
+--- a/src/planner/plan_manage/src/ego_replan_fsm.cpp
++++ b/src/planner/plan_manage/src/ego_replan_fsm.cpp
+@@ -584,7 +584,13 @@ namespace ego_planner
+         if (t_cur > info->duration_ - 1e-2)
+         {
+           have_target_ = false;
+-          have_trigger_ = false;
++          /* M2b patch (2026-09-06): PRESET mode keeps the trigger armed across
++             waypoint-loop restarts. The trigger is armed once at init when
++             realworld_experiment=false; resetting it here deadlocked the FSM
++             in WAIT_TARGET forever (observed in flight). Manual/RC semantics
++             unchanged. */
++          if (target_type_ != TARGET_TYPE::PRESET_TARGET)
++            have_trigger_ = false;
+ 
+           if (target_type_ == TARGET_TYPE::PRESET_TARGET)
+           {
+@@ -967,6 +973,32 @@ namespace ego_planner
+       planner_manager_->global_data_.last_progress_time_ = planner_manager_->global_data_.global_duration_;
+     }
+ 
++    /* M2b patch (2026-09-06): the global reference traj is a straight
++       polynomial and map-unaware; when it crosses an obstacle the local
++       target lands inside the inflated obstacle, A* init fails, replanning
++       stalls and the stale trajectory flies the drone into the obstacle
++       (observed in flight). Project an occupied local target to the nearest
++       free point on the horizontal plane (8-direction spiral, <=6m). */
++    if (planner_manager_->grid_map_->getInflateOccupancy(local_target_pt_) > 0)
++    {
++      for (double r = 0.5; r <= 6.0; r += 0.5)
++      {
++        bool fixed = false;
++        for (int k = 0; k < 8 && !fixed; ++k)
++        {
++          double a = k * M_PI / 4.0;
++          Eigen::Vector3d cand = local_target_pt_ + r * Eigen::Vector3d(cos(a), sin(a), 0.0);
++          if (planner_manager_->grid_map_->getInflateOccupancy(cand) == 0)
++          {
++            cout << "[M2b-diag] local target inside obstacle, shifted r=" << r << " k=" << k << endl;
++            local_target_pt_ = cand;
++            fixed = true;
++          }
++        }
++        if (fixed) break;
++      }
++    }
++
+     if ((end_pt_ - local_target_pt_).norm() < (planner_manager_->pp_.max_vel_ * planner_manager_->pp_.max_vel_) / (2 * planner_manager_->pp_.max_acc_))
+     {
+       local_target_vel_ = Eigen::Vector3d::Zero();
+diff --git a/src/uav_simulator/local_sensing/src/pcl_render_node.cpp b/src/uav_simulator/local_sensing/src/pcl_render_node.cpp
+index 1678a79..78e9646 100755
+--- a/src/uav_simulator/local_sensing/src/pcl_render_node.cpp
++++ b/src/uav_simulator/local_sensing/src/pcl_render_node.cpp
+@@ -34,7 +34,7 @@
+ #include "opencv2/highgui/highgui.hpp"
+ #include <opencv2/opencv.hpp>
+ #include <opencv2/core/eigen.hpp>
+-#include <cv_bridge/cv_bridge.h>
++#include <cv_bridge/cv_bridge.hpp>
+ 
+ // 自定义头文件
+ #include "depth_render.cuh"

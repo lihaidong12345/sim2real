@@ -1,0 +1,5 @@
+# 宿主形态（Windows 开发机、生产 Linux 原生）运行后端用的依赖：在 requirements.txt 之上，
+# 加上容器里用不到的部分。容器编排面按设计不做 YOLO 推理，这里的依赖不进镜像。
+-r requirements.txt
+
+ultralytics>=8.0  # YOLO11-seg 检出/微调（缺陷域；GPU 走既有 torch）

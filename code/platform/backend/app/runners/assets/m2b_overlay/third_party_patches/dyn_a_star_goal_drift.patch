@@ -1,0 +1,53 @@
+# 日期制(票98 修复②,2026-10-05,m2b_loop-1005-140947 实勘):A* 端点占格漂移治理「目标进墙即死锁」。
+# 实锤:下一密化目标点出洞入墙后,AstarSearch→ConvertToIndexAndAdjustStartEndPoints 对占格端点的
+# 漂移方向=(end_pt-start_pt) 背离起点=向墙体深处走,厚墙内永无自由格,一路走出节点池(Ran out of
+# pool index=200 池缘,漂 25m+ 穿岩)→『Unable to handle the initial or end point』A* 永久 error×260
+# →停滞看门狗收尸;FSM free-cell 平移(0.25-0.79m,ego_replan_fsm overlay)只救 local target 本身,
+# 救不了段内 A*。修:①终点占格漂移改向起点回拉(取自由侧);②起/终点漂移统一限幅 GOAL_DRIFT_CAP_M=
+# 1.5m(≈6 步×0.25m;超出仍占=真深埋,快速失败优于池缘盲漂)。
+# third_party in-place 修改(与 dyn_a_star_time_limit.patch 同惯例,非 overlay),
+# 改后需重建: cd ~/sim2real/third_party/ego-planner-swarm && colcon build --packages-select path_searching
+# 重放: patch --binary -p1 < 本文件(--binary 保 CR;本仓 third_party 工作树=CRLF,与目标文件一致,已验字节级重放)
+--- a/src/planner/path_searching/src/dyn_a_star.cpp
++++ b/src/planner/path_searching/src/dyn_a_star.cpp
+@@ -93,11 +93,26 @@
+     if (!Coord2Index(start_pt, start_idx) || !Coord2Index(end_pt, end_idx))
+         return false;
+ 
++    /* M2b patch (票98 修复②,2026-10-05,m2b_loop-1005-140947 实勘):端点占格漂移
++     * 两处治理「目标进墙即死锁」。实锤:下一密化目标出洞入墙后,原端点漂移方向=
++     * (end_pt-start_pt) 背离起点=向墙体深处走,厚墙内永无自由格,一路走出节点池
++     * (Ran out of pool index=200 池缘,漂 25m+ 穿岩)→A* 永久 error×260→停滞看门狗
++     * 收尸;FSM free-cell 平移(0.25-0.79m)只救 LT 本身,救不了段内 A*。修:
++     * ①端点占格漂移改为向起点回拉(取自由侧),限幅 GOAL_DRIFT_CAP_M=1.5m
++     *   (≈6 步×0.25;超出仍占=真深埋,快速失败优于 25m 盲漂);
++     * ②起点占格漂移方向不变(背离终点=原路退出,方向本就正确),同样加限幅,
++     *   防同类池缘盲漂。 */
++    constexpr double GOAL_DRIFT_CAP_M = 1.5;
++    const int max_drift_steps = static_cast<int>(std::ceil(GOAL_DRIFT_CAP_M / step_size_));
++
+     if (checkOccupancy(Index2Coord(start_idx)))
+     {
+         // RCLCPP_WARN(rclcpp::get_logger("ConvertToIndexAndAdjustStartEndPoints"), "Start point is insdide an obstacle.");
++        int steps = 0;
+         do
+         {
++            if (++steps > max_drift_steps)
++                return false;
+             start_pt = (start_pt - end_pt).normalized() * step_size_ + start_pt;
+             if (!Coord2Index(start_pt, start_idx))
+                 return false;
+@@ -107,9 +122,12 @@
+     if (checkOccupancy(Index2Coord(end_idx)))
+     {
+         // RCLCPP_WARN(rclcpp::get_logger("ConvertToIndexAndAdjustStartEndPoints"), "End point is insdide an obstacle.");
++        int steps = 0;
+         do
+         {
+-            end_pt = (end_pt - start_pt).normalized() * step_size_ + end_pt;
++            if (++steps > max_drift_steps)
++                return false;
++            end_pt = (start_pt - end_pt).normalized() * step_size_ + end_pt;  // M2b: 向起点回拉(原=背离起点,厚墙内永无自由格)
+             if (!Coord2Index(end_pt, end_idx))
+                 return false;
+         } while (checkOccupancy(Index2Coord(end_idx)));

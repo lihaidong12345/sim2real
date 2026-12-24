@@ -1,0 +1,31 @@
+# M2A waypoints v1 — baseline_v0 (naive sequential, generated)
+# source: /mnt/c/<用户名>/ZCodeProject/sim2real/code/sim_scene/waypoints/targets_v0.csv  pattern: per-tower L/R phase + top, cruise above wires
+ORIGIN 30.0 114.0 50.0
+TAKEOFF_ALT 27.0
+SPEED_DEFAULT 8.0
+WP 100.0 -8.0 27.0 0 8.0 1
+WP 100.0 -8.0 21.0 4.0 3.0 0
+WP 100.0 0 27.0 3.0 4.0 0
+WP 100.0 8.0 21.0 4.0 3.0 0
+WP 100.0 8.0 27.0 0 8.0 1
+WP 200.0 -8.0 27.0 0 8.0 1
+WP 200.0 -8.0 21.0 4.0 3.0 0
+WP 200.0 0 27.0 3.0 4.0 0
+WP 200.0 8.0 21.0 4.0 3.0 0
+WP 200.0 8.0 27.0 0 8.0 1
+WP 300.0 -8.0 27.0 0 8.0 1
+WP 300.0 -8.0 21.0 4.0 3.0 0
+WP 300.0 0 27.0 3.0 4.0 0
+WP 300.0 8.0 21.0 4.0 3.0 0
+WP 300.0 8.0 27.0 0 8.0 1
+WP 400.0 -8.0 27.0 0 8.0 1
+WP 400.0 -8.0 21.0 4.0 3.0 0
+WP 400.0 0 27.0 3.0 4.0 0
+WP 400.0 8.0 21.0 4.0 3.0 0
+WP 400.0 8.0 27.0 0 8.0 1
+WP 500.0 -8.0 27.0 0 8.0 1
+WP 500.0 -8.0 21.0 4.0 3.0 0
+WP 500.0 0 27.0 3.0 4.0 0
+WP 500.0 8.0 21.0 4.0 3.0 0
+WP 500.0 8.0 27.0 0 8.0 1
+# end: executor lands at final position

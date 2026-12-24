@@ -1,0 +1,15 @@
+{
+  "_comment": "巡检场景常见材质 → 物理参数建议表（多模态②用）。参数为标准手册量级值（示意口径：学习项目非实测标定），摩擦=与橡胶轮胎/足垫间静摩擦系数量级，restitution=恢复系数，density=kg/m^3，roughness=表面粗糙度 0-1（渲染/传感口径参考）。",
+  "concrete": {"name_zh": "混凝土", "physics": {"friction": 0.7, "restitution": 0.15, "density": 2400, "roughness": 0.9}},
+  "asphalt": {"name_zh": "沥青", "physics": {"friction": 0.75, "restitution": 0.12, "density": 2300, "roughness": 0.85}},
+  "metal": {"name_zh": "金属", "physics": {"friction": 0.4, "restitution": 0.4, "density": 7850, "roughness": 0.3}},
+  "steel": {"name_zh": "钢", "physics": {"friction": 0.4, "restitution": 0.4, "density": 7850, "roughness": 0.3}},
+  "glass": {"name_zh": "玻璃", "physics": {"friction": 0.3, "restitution": 0.6, "density": 2500, "roughness": 0.05}},
+  "tile": {"name_zh": "瓷砖", "physics": {"friction": 0.5, "restitution": 0.3, "density": 2300, "roughness": 0.2}},
+  "brick": {"name_zh": "砖", "physics": {"friction": 0.65, "restitution": 0.2, "density": 1900, "roughness": 0.85}},
+  "wood": {"name_zh": "木材", "physics": {"friction": 0.5, "restitution": 0.35, "density": 700, "roughness": 0.7}},
+  "vegetation": {"name_zh": "植被", "physics": {"friction": 0.6, "restitution": 0.25, "density": 900, "roughness": 0.95}},
+  "grass": {"name_zh": "草地", "physics": {"friction": 0.6, "restitution": 0.25, "density": 900, "roughness": 0.95}},
+  "soil": {"name_zh": "土壤", "physics": {"friction": 0.6, "restitution": 0.1, "density": 1600, "roughness": 0.95}},
+  "water": {"name_zh": "水面", "physics": {"friction": 0.1, "restitution": 0.05, "density": 1000, "roughness": 0.1}}
+}

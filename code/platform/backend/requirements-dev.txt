@@ -1,0 +1,7 @@
+# 开发环境同时就是宿主运行环境：连同宿主专用依赖一起装（requirements-host.txt 已包含 requirements.txt）
+-r requirements-host.txt
+pytest>=8.2,<9.0
+pytest-asyncio>=0.23,<1.0
+httpx>=0.27,<1.0
+pyyaml>=6.0,<7.0  # tests/test_api_docs_switch.py 解析 docker/compose.platform.yml；直接 import 的包直接声明，不靠别的包顺带装上
+ruff>=0.15,<1.0  # .githooks/pre-commit 与仓库根 ruff.toml 静态检查

@@ -1,0 +1,40 @@
+<!doctype html><html><body style="margin:0">
+<script type="importmap">{"imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js",
+  "@mkkellogg/gaussian-splats-3d":"https://cdn.jsdelivr.net/npm/@mkkellogg/gaussian-splats-3d@0.4.7/build/gaussian-splats-3d.module.js"
+}}</script>
+<script type="module">
+import * as GaussianSplats3D from '@mkkellogg/gaussian-splats-3d';
+window.__poc = { phase: 'start' };
+try {
+  const viewer = new GaussianSplats3D.Viewer({ gpuAcceleratedSort: false, sharedMemoryForWorkers: false });
+  window.__poc.viewer = true;
+  const t0 = performance.now();
+  await viewer.addSplatScene('http://127.0.0.1:8423/splats_step29999.ply', {
+    splatAlphaRemovalThreshold: 5, showLoadingUI: false, format: GaussianSplats3D.SceneFormat.Ply,
+    cameraUp: [0, -1, 0], inputColorSpace: 0,
+    sceneRevealMode: GaussianSplats3D.SceneRevealMode.Instant,
+  });
+  window.__poc.phase = 'loaded';
+  window.__poc.loadSec = (performance.now() - t0) / 1000;
+  window.__poc.splatCount = viewer.splatMesh ? viewer.splatMesh.getSplatCount() : -1;
+  // 经 controls 设机位(直接改 camera 会被 controls 每帧覆写)
+  viewer.camera.position.set(0, 0.4, -2.2);
+  viewer.controls.target.set(0, 0, 0);
+  viewer.controls.update();
+  setTimeout(async () => {
+    window.__poc.mesh = viewer.splatMesh ? 'mesh-ok' : 'no-mesh';
+    try {
+      // 排序在 RAF 更新循环内做(headless 暂停)——手动排完再渲染
+      let guard = 0;
+      while ((await viewer.runSplatSort()) !== true && guard++ < 30) { await new Promise(r => setTimeout(r, 500)); }
+      window.__poc.sorted = guard < 30;
+      viewer.render();
+      const m = viewer.renderer.info.render;
+      window.__poc.manualRender = { calls: m.calls, points: m.points, triangles: m.triangles };
+      window.__poc.png = viewer.renderer.domElement.toDataURL('image/png');
+    } catch (e) { window.__poc.manualRender = 'ERR:' + String(e).slice(0, 140); }
+    window.__poc.phase = 'rendered';
+  }, 6000);
+} catch (e) { window.__poc.phase = 'error'; window.__poc.err = String(e); }
+</script></body></html>

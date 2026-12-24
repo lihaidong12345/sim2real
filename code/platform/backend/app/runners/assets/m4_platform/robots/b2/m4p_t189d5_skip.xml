@@ -1,0 +1,13 @@
+<mujoco model="b2 m4p_t189d5_skip">
+  <include file="b2.xml"/>
+  <statistic center="0 0 0.3" extent="3.0"/>
+  <visual>
+    <headlight diffuse="0.6 0.6 0.6" ambient="0.3 0.3 0.3" specular="0 0 0"/>
+    <global azimuth="-120" elevation="-25"/>
+  </visual>
+  <worldbody>
+    <light pos="0 0 3" dir="0 0 -1" directional="true"/>
+    <geom name="m4p_t189d5_floor" type="plane" size="0 0 0.05" group="1"/>
+
+  </worldbody>
+</mujoco>

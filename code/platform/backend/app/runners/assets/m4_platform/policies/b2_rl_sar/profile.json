@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "name": "b2_rl_sar",
+  "title": "B2 rl_sar robot_lab（fan-ziqi/rl_sar 预训练步态，M1 首发）",
+  "robot": "unitree_b2",
+  "license": "Apache-2.0",
+  "source": "https://github.com/fan-ziqi/rl_sar policy/b2/robot_lab/policy.pt",
+  "arch": "mlp_45_512_256_128_12_elu",
+  "provenance": "fan-ziqi/robot_lab UnitreeB2RoughEnvCfg 训练；本仓 b2.xml 闭环实测 22/22 指令 0 摔（runs/211_policy_probe）",
+  "backend": "torchscript",
+  "weights": "policies/b2_rl_sar/policy.pt",
+  "weights_sha256": "d4aeb84894acda40f64feadaaad25d2be2ed3b8593b695b148e28673dff21e44",
+  "obs_dim": 45,
+  "act_dim": 12,
+  "obs_terms": ["ang_vel", "gravity_vec", "commands", "dof_pos", "dof_vel", "actions"],
+  "obs_scales": {
+    "ang_vel": 0.25,
+    "gravity_vec": 1.0,
+    "commands": [1.0, 1.0, 1.0],
+    "dof_pos": 1.0,
+    "dof_vel": 0.05,
+    "actions": 1.0
+  },
+  "clip_obs": 100.0,
+  "history_length": 1,
+  "joint_order": "FR/FL/RR/RL",
+  "control": {
+    "default_dof_pos": [0.0, 0.8, -1.5, 0.0, 0.8, -1.5, 0.0, 0.8, -1.5, 0.0, 0.8, -1.5],
+    "action_scale": [0.125, 0.25, 0.25, 0.125, 0.25, 0.25, 0.125, 0.25, 0.25, 0.125, 0.25, 0.25],
+    "action_clip": 100.0,
+    "rl_kp": [160.0, 160.0, 160.0, 160.0, 160.0, 160.0, 160.0, 160.0, 160.0, 160.0, 160.0, 160.0],
+    "rl_kd": [5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0],
+    "torque_limits": [200.0, 200.0, 320.0, 200.0, 200.0, 320.0, 200.0, 200.0, 320.0, 200.0, 200.0, 320.0],
+    "ctrl_dt": 0.02,
+    "spawn_z": 0.56
+  },
+  "follower": {
+    "steer": "pure_pursuit",
+    "v_cmd": 0.6,
+    "v_band": [0.55, 0.75],
+    "v_min": 0.45,
+    "reach_radius": 1.0,
+    "lookahead_m": 2.5,
+    "kp_yaw": 1.8,
+    "pivot_enter_deg": 45.0,
+    "pivot_exit_deg": 30.0,
+    "pivot_wyaw_lo": 0.6,
+    "pivot_wyaw_hi": 0.9
+  },
+  "notes": "契约红线三条（票 213 定案②/票 211 调研实测坑位）：① action_clip=±100（沿旧 ±1.0 饱和无法抬腿）；② 髋 action_scale=0.125 逐关节缩放；③ PD=160/5.0 随档案走（禁用 robots.py 本地 [150,300,400]）。|vx|<=0.30 站立死区 → 跟随器 v_min=0.45 地板；轻微开环偏航 +0.08~0.10 rad/s → kp_yaw 闭环消除。纯单帧 45 维盲走 MLP，复杂楼梯/极端地形弱于历史帧策略（票 213 定案①）。"
+}

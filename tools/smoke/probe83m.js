@@ -1,0 +1,23 @@
+// 验证世界轴 gizmo:打开开关→南楼预览→确认按钮态+三色杆上屏截图
+const { chromium } = require('playwright-core')
+;(async () => {
+  const browser = await chromium.launch({ channel: 'msedge', headless: true })
+  const page = await browser.newPage({ viewport: { width: 1366, height: 768 } })
+  await page.goto('http://127.0.0.1:8421/scenes', { waitUntil: 'networkidle', timeout: 30000 })
+  await page.waitForTimeout(2500)
+  await page.locator('text=SOUTH_BUILDING_RECON').first().click()
+  await page.waitForTimeout(9000)
+  const btn = page.locator('button', { hasText: '世界轴' }).first()
+  console.log('[gizmo] 按钮存在:', await btn.count(), '当前文案:', await btn.textContent().catch(() => '?'))
+  await btn.click()
+  await page.waitForTimeout(1500)
+  console.log('[gizmo] 点击后文案:', await btn.textContent().catch(() => '?'))
+  console.log('[gizmo] localStorage:', await page.evaluate(() => localStorage.getItem('sim2real.world-gizmo')))
+  await page.screenshot({ path: '../../.scratch/tmp/t83m-gizmo-on.png' })
+  // 刷新持久化验证
+  await page.reload({ waitUntil: 'networkidle' })
+  await page.waitForTimeout(4000)
+  const btn2 = page.locator('button', { hasText: '世界轴' }).first()
+  console.log('[gizmo] 刷新后文案:', await btn2.textContent().catch(() => '?'))
+  await browser.close()
+})().catch((e) => { console.error('[probe] FAIL', e); process.exit(1) })

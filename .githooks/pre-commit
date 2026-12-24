@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# 提交前静态检查：按暂存内容检查本次提交的 Python 文件，用仓库根的 ruff.toml 规则拦住
+# 未定义名字（F821）、语法错误等会直接崩溃的问题。
+set -euo pipefail
+
+ROOT="$(git rev-parse --show-toplevel)"
+cd "$ROOT"
+
+STAGED=()
+while IFS= read -r -d '' path; do
+  case "$path" in
+    *.py) STAGED+=("$path") ;;
+  esac
+done < <(git diff --cached --name-only --diff-filter=ACMR -z)
+
+if [ "${#STAGED[@]}" -eq 0 ]; then
+  exit 0
+fi
+
+# 优先用 PATH 上的 ruff，其次找后端开发虚拟环境里的
+RUFF=""
+if command -v ruff >/dev/null 2>&1; then
+  RUFF="ruff"
+elif [ -x "$ROOT/code/platform/backend/.venv/Scripts/ruff.exe" ]; then
+  RUFF="$ROOT/code/platform/backend/.venv/Scripts/ruff.exe"
+elif [ -x "$ROOT/code/platform/backend/.venv/bin/ruff" ]; then
+  RUFF="$ROOT/code/platform/backend/.venv/bin/ruff"
+else
+  echo "pre-commit: 未找到 ruff。请安装 ruff（pip install ruff 或安装 requirements-dev.txt），" >&2
+  echo "            或用 git commit --no-verify 临时跳过。" >&2
+  exit 1
+fi
+
+FAILED=0
+for path in "${STAGED[@]}"; do
+  # --force-exclude 使 .scratch/、code/third_party/ 等排除项对显式文件名也生效
+  if ! git show ":$path" | "$RUFF" check --no-cache --quiet --force-exclude --stdin-filename "$path" -; then
+    FAILED=1
+  fi
+done
+
+if [ "$FAILED" -ne 0 ]; then
+  echo "pre-commit: 上述 Python 暂存文件未通过 ruff 检查（规则见 ruff.toml）。" >&2
+  exit 1
+fi

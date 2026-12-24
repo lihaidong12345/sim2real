@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<!-- 票79 朝向对照检验仪(用户实测工具):?src=<glb url> 或拖拽 glb 入页;按钮切换 RotX(-90°)。
+     gizmo 语义与平台一致(红=Y竖直/蓝=X/绿=Z);网格=世界地面参照。 -->
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>glb 朝向对照 · RotX(-90°) 开关</title>
+<style>
+  body { margin: 0; overflow: hidden; background: #1a1a1a; font: 13px/1.4 monospace; color: #cfc }
+  #hud { position: fixed; top: 8px; left: 8px; z-index: 10; background: rgba(0,0,0,.6); padding: 8px 10px; border: 1px solid #3a5 }
+  #hud button { font: inherit; padding: 4px 10px; margin-top: 6px; cursor: pointer }
+  .on { color: #f66; font-weight: bold }
+</style>
+<script type="importmap">
+  { "imports": { "three": "/assets/probe79/three.module.js" } }
+</script>
+</head>
+<body>
+<div id="hud">
+  <div id="info">加载中…</div>
+  <div>RotX(-90°)：<span id="rotstate" class="on">开</span>(点击按钮或按 R 切换;红=Y 竖直/蓝=X/绿=Z)</div>
+  <button id="toggle">切换 RotX(-90°)</button>
+  <div style="margin-top:6px;color:#888">也可直接把 glb 拖进本页(如 datasets/glb/1k/… 源档)</div>
+</div>
+<script type="module">
+import * as THREE from 'three'
+import { GLTFLoader } from '/assets/probe79/examples/jsm/loaders/GLTFLoader.js'
+
+const params = new URLSearchParams(location.search)
+let rotOn = (params.get('rot') ?? '0') !== '0'
+const src = params.get('src')
+
+const renderer = new THREE.WebGLRenderer({ antialias: true })
+renderer.setSize(innerWidth, innerHeight)
+document.body.appendChild(renderer.domElement)
+const scene = new THREE.Scene()
+scene.background = new THREE.Color(0x1a1a1a)
+const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.1, 4000)
+camera.position.set(90, 70, 90)
+camera.lookAt(0, 5, 0)
+scene.add(new THREE.GridHelper(400, 80, 0x444444, 0x333333))
+scene.add(new THREE.AmbientLight(0xffffff, 2.2))
+const dl = new THREE.DirectionalLight(0xffffff, 2.0); dl.position.set(60, 100, 40); scene.add(dl)
+
+// 平台同款 gizmo:红=Y竖直 蓝=X 绿=Z(不随模型旋转,恒为世界轴)
+function gizmo(len) {
+  const g = new THREE.Group()
+  const mk = (dir, color) => {
+    const a = new THREE.ArrowHelper(new THREE.Vector3(...dir), new THREE.Vector3(0, 0, 0), len, color, len * 0.12, len * 0.06)
+    a.line.material.depthTest = false; a.cone.material.depthTest = false; g.add(a)
+  }
+  mk([0, 1, 0], 0xff3333); mk([1, 0, 0], 0x3366ff); mk([0, 0, 1], 0x33cc66)
+  return g
+}
+scene.add(gizmo(20))
+
+let model = null
+const info = document.getElementById('info')
+function applyRot() {
+  if (model) model.rotation.x = rotOn ? -Math.PI / 2 : 0
+  document.getElementById('rotstate').textContent = rotOn ? '开' : '关'
+  document.getElementById('rotstate').className = rotOn ? 'on' : ''
+  if (model) {
+    const box = new THREE.Box3().setFromObject(model)
+    const s = box.getSize(new THREE.Vector3())
+    info.textContent = `src=${src || '(拖拽文件)'} | 平台系包围盒 dims=[${s.x.toFixed(1)}, ${s.y.toFixed(1)}, ${s.z.toFixed(1)}] (Y=竖直)`
+  }
+}
+document.getElementById('toggle').onclick = () => { rotOn = !rotOn; applyRot() }
+addEventListener('keydown', (e) => { if (e.key === 'r' || e.key === 'R') { rotOn = !rotOn; applyRot() } })
+
+function load(url) {
+  info.textContent = '加载中 ' + url
+  new GLTFLoader().load(url, (gltf) => {
+    model = gltf.scene
+    scene.add(model)
+    applyRot()
+    renderer.render(scene, camera)
+  }, undefined, (err) => { info.textContent = '加载失败: ' + err })
+}
+if (src) load(src)
+addEventListener('dragover', (e) => e.preventDefault())
+addEventListener('drop', (e) => {
+  e.preventDefault()
+  const f = e.dataTransfer.files[0]
+  if (!f || !f.name.endsWith('.glb')) return
+  if (model) { scene.remove(model); model = null }
+  load(URL.createObjectURL(f))
+  src = null
+})
+
+;(function loop() { requestAnimationFrame(loop); renderer.render(scene, camera) })()
+</script>
+</body>
+</html>

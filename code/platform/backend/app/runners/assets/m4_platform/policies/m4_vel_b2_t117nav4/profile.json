@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "name": "m4_vel_b2_t117nav4",
+  "title": "t117nav4 旧基线（SB3 两层 tanh MLP，crab 律对照；M1 前现役）",
+  "robot": "unitree_b2",
+  "license": "internal",
+  "source": "runs/m4_vel_b2_t117nav4/policy.npz（票 22 训练产物，副本不入库引用原位）",
+  "arch": "mlp_64_64_tanh",
+  "backend": "legacy_npz",
+  "weights": "runs/m4_vel_b2_t117nav4/policy.npz",
+  "obs_dim": 45,
+  "act_dim": 12,
+  "obs_terms": ["gravity_vec", "ang_vel", "commands", "dof_pos", "dof_vel", "actions"],
+  "obs_scales": {
+    "ang_vel": 0.5,
+    "gravity_vec": 1.0,
+    "commands": [1.0, 1.0, 1.0],
+    "dof_pos": 2.0,
+    "dof_vel": 0.2,
+    "actions": 1.0
+  },
+  "clip_obs": 100.0,
+  "history_length": 1,
+  "joint_order": "FR/FL/RR/RL",
+  "control": {
+    "default_dof_pos": [0.0, 0.9, -1.8, 0.0, 0.9, -1.8, 0.0, 0.9, -1.8, 0.0, 0.9, -1.8],
+    "action_scale": [0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4],
+    "action_clip": 1.0,
+    "rl_kp": [150.0, 300.0, 400.0, 150.0, 300.0, 400.0, 150.0, 300.0, 400.0, 150.0, 300.0, 400.0],
+    "rl_kd": [5.0, 8.0, 8.0, 5.0, 8.0, 8.0, 5.0, 8.0, 8.0, 5.0, 8.0, 8.0],
+    "torque_limits": [200.0, 200.0, 300.0, 200.0, 200.0, 300.0, 200.0, 200.0, 300.0, 200.0, 200.0, 300.0],
+    "ctrl_dt": 0.02
+  },
+  "follower": null,
+  "notes": "票 213 定案③：旧 t117nav4 npz 注册为同槽位可选基线（配置/API 级可切换，前端无策略 UI）。legacy_npz 后端 obs 直取 env._obs() 本地布局（g,ω,cmd,q,dq,a 本地缩放=0.5/2.0/0.2 与档案 obs_scales 等价声明）；control=robots.py 本地值（PD 不覆盖=既有路径逐位一致）；follower=null → 网关缺省 crab 律（旧口径）。巡检平台侧仍可经 policy_run=本名走既有 npz 下发链（deploy 字节流+meta 侧车），两路等价。"
+}

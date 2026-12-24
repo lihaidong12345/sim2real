@@ -1,0 +1,20 @@
+# M2a 覆盖目标点 v0（每塔 3 个：左相挂点 / 塔顶 / 右相挂点）
+# 语义：这是"必须被观测到"的场景目标位置（用于 I4 覆盖度指标），
+#       不是机体航点；机体航线由 code/m2a/make_baseline_waypoints.py 按安全规则生成
+# 坐标：ENU 米，场景系，z 为离地高（地面 z=0）；挂高 z=21，塔顶 z=24
+# x,y,z,type,side,note
+100,-5,21,phase,left,T0 左相挂点
+100,0,24,top,mid,T0 塔顶/地线支架
+100,5,21,phase,right,T0 右相挂点
+200,-5,21,phase,left,T1 左相挂点
+200,0,24,top,mid,T1 塔顶/地线支架
+200,5,21,phase,right,T1 右相挂点
+300,-5,21,phase,left,T2 左相挂点
+300,0,24,top,mid,T2 塔顶/地线支架
+300,5,21,phase,right,T2 右相挂点
+400,-5,21,phase,left,T3 左相挂点
+400,0,24,top,mid,T3 塔顶/地线支架
+400,5,21,phase,right,T3 右相挂点
+500,-5,21,phase,left,T4 左相挂点
+500,0,24,top,mid,T4 塔顶/地线支架
+500,5,21,phase,right,T4 右相挂点

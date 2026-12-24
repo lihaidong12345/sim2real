@@ -1,0 +1,22 @@
+const { chromium } = require('playwright-core')
+const OUT = '../../.scratch/tmp/t79/'
+;(async () => {
+  const browser = await chromium.launch({ channel: 'msedge', headless: true })
+  const page = await browser.newPage({ viewport: { width: 1600, height: 900 } })
+  await page.goto('http://127.0.0.1:8421/replay', { waitUntil: 'networkidle', timeout: 60000 })
+  await page.waitForTimeout(2500)
+  const t79 = page.locator('text=t79 kannonzaki ring flight').first()
+  if (await t79.count()) await t79.click().catch(() => {})
+  await page.waitForTimeout(9000)
+  const follow = page.locator('text=跟随机体').first()
+  if (await follow.count()) await follow.click().catch(() => {})
+  await page.waitForTimeout(1200)
+  const canvas = page.locator('canvas').first()
+  await canvas.hover()
+  for (let i = 0; i < 6; i++) { await page.mouse.wheel(0, 320); await page.waitForTimeout(150) }
+  await page.mouse.down(); await page.mouse.move(900, 300, { steps: 10 }); await page.mouse.up()
+  await page.waitForTimeout(1500)
+  await page.screenshot({ path: OUT + '08-replay-scene.png' })
+  await browser.close()
+  console.log('[79d] done')
+})().catch((e) => { console.error('[79d] FAIL', e); process.exit(1) })

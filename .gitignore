@@ -1,0 +1,114 @@
+# ===== Python =====
+__pycache__/
+*.pyc
+.venv/
+
+# ===== 第三方克隆（自含 .git，按 scripts 独立获取，不纳入本仓库） =====
+code/third_party/
+
+# ===== 数据集 / 下载物 / 工具二进制（体积大；获取方式见 scripts 与票据记录） =====
+datasets/**
+!datasets/**/
+!datasets/**/*.md
+download/
+tools/*
+!tools/smoke/
+tools/smoke/node_modules/
+!tools/splats/
+tools/splats/ksplat-conv/build/
+tools/splats/ksplat-conv/node_modules/
+tools/splats/ksplat-conv/*.ply
+tools/splats/ksplat-conv/*.ksplat
+!tools/robot2glb/
+!tools/defect_render/
+# 票177 sim-scan 场景资产流水线（纯代码件；其产物 glb/npz 走 assets/scenes/ 忽略口径）
+!tools/scan_pipeline/
+captures/
+
+# ===== 环境变量（含 PG 管理员密码等，勿提交；handoff v11 提及但原文件缺失，M0′ 补记） =====
+.env
+.env.*
+!.env.example
+
+# ===== 运行期产物 =====
+*.log
+.scratch/evidence/
+# 旧线归档目录(票210):2026-12-10 整体移出仓库,存放于备份盘 D:\download\sim2real\archive\20261210-archive-legacy\;复制回仓库也不入库
+.scratch/_archive_legacy/
+node_modules/
+code/platform/frontend/dist/
+# eval 运行产物（点云/轨迹/热图，可再生成；历史 sweep 2 件保持跟踪不受影响）
+eval_out/
+
+# ===== 系统杂项 =====
+Thumbs.db
+Desktop.ini
+~$*
+
+# M3' 起平台生成的场景资产（可由 scene_convert 任务再生；前端副本在 frontend/public/assets/）
+assets/scenes/
+
+# 票216 3D 建图采集的场景先验地图（assets/maps/<scene>/<map_id>/，可再生产物不入库——票215 定案5 同 scenes 口径）
+assets/maps/
+
+# 航线编辑器导出的航点文件（平台产物，可再生成）
+assets/waypoints/
+# 票90:合成缺陷数据集+训练产物(可再生产物,不入库)——行内注释会使规则失效(git 不解析行尾 #),票91 实勘修正
+code/yolo/
+/yolo11s-seg.pt
+/runs/
+/weights/
+
+
+# M4′ 机器人原始模型素材（2026-09-11 从 download/ 镜像 zip 提取，可再生，见目录 README；
+# 前端 3D 接入属票据 16 挂起范围，届时按需转 glb 再评估入库）
+code/platform/frontend/public/assets/robots/x500/
+code/platform/frontend/public/assets/robots/x500_base/
+code/platform/frontend/public/assets/robots/b2_description/
+code/platform/frontend/public/assets/robots/go2_description/
+
+# Real2Sim 重建工作区（票据 20，产物经任务索引引用，可再生）
+assets/reconstruct/
+
+# M4 平台自持训练包（票据 22）：模型副本入库（third_party 不入库的再生口径，v1 assets/b2 同款）；训练产物不入库
+code/platform/backend/app/runners/assets/m4_platform/runs/
+
+# ===== 票据 25：平台 Docker 化 =====
+dist/
+docker/.env
+
+# 票49: ksplat 可再生(gsplat 训练产物转换), 不入 git
+code/platform/frontend/public/assets/replica/*.ksplat
+
+# ===== 项6 开片前基线收编(2026-10-06 收编清单拍板,盘上保留不入库) =====
+# 场景资产(铁律:盘上唯一,绝不清;整目录覆盖票49 的仅 ksplat 规则)
+code/platform/frontend/public/assets/replica/
+# 票95 实飞分割权重(20.6M;根 /yolo11s-seg.pt 锚定规则盖不到子目录)
+code/platform/backend/yolo11s-seg.pt
+# 刀A alpha wrap CLI 编译产物(WSL gcc 构建;源码 alpha_wrap_cli.cpp + build_alpha_wrap.sh 在库可重建)
+code/platform/backend/scripts/alpha_wrap_cli
+# 手工测试证据截图(122M PNG,evidence 性质留盘)
+测试问题/
+# ===== 票115 数据回流 staging/派生物（用户上传物不入库） =====
+assets/backflow/
+
+# 票 117：场景 L0 生成物（运行时生成，OBJ 源在 assets/scenes/）
+code/platform/backend/app/runners/assets/m4_platform/robots/**/assets/m4p_scene_*/
+code/platform/backend/app/runners/assets/m4_platform/robots/**/m4p_env_*.xml
+code/platform/backend/app/runners/assets/m4_platform/robots/**/m4p_scene_*.xml
+code/platform/backend/app/runners/assets/m4_platform/robots/**/m4p_probe_tmp.xml
+
+# ===== 票205刀22提交(2026-11-20 用户拍板累积提交)新增豁免:重建中间产物 =====
+# 点云/泊松网格/扫描中间体(可再生成;盘上保留不入库=assets/reconstruct 同口径)
+**/cloud_for_recon.ply
+**/cloud_raw_merged.ply
+**/meshed-poisson*.ply
+**/visual.glb.bak_*
+
+# ===== 开源发布(2026-12-24):Replica 派生网格与重建报告不入库 =====
+# 数据集许可=非商业研究/教育用途，禁止再分发。盘上保留；再生:按 datasets/replica/README.md
+# 下载后跑 code/m3/process_mesh.py --outdir <对应模型目录>（平台 scene_convert 任务同链路）。
+# model.sdf / model.config 是项目自写的 Gazebo 包装，保持跟踪。
+code/m3/assets/replica_office_0/meshes/
+code/m3/assets/replica_office_0/process_report.json
+code/sim_scene/models/replica_office_0/meshes/

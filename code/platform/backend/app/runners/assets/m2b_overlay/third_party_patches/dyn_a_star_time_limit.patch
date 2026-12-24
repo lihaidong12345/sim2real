@@ -1,0 +1,17 @@
+# 日期制(2026-10-04,t62 kannonzaki 实飞五轮实勘):A* 搜索时限 0.2s→5.0s(同日二调:1.0s 隧道绕障仍穷不尽,成功轮=1s 内偶得;5s 大幅提高可靠性,正常搜索毫秒级返回不受影响)。
+# hull 物理同源云(同日 m2b_scene_cloud.py 改造)后地图障碍真实化,开阔天空下的绕障
+# 搜索(洞口墙带 ~12m 高、必须绕行/穿洞)在 0.2s 内穷不尽 open list → "a star error"
+# 风暴 → 绕行永远规划不出来 → 停滞收任务(run_011444 实勘:replan 0 成功后连败;run_023630 实勘 1s 仍穷尽→二调 5s)。
+# third_party in-place 修改(与 bspline_optimizer_astar_step.patch 同惯例,非 overlay),
+# 改后需重建: cd ~/sim2real/third_party/ego-planner-swarm && colcon build --packages-select path_searching
+--- a/src/planner/path_searching/src/dyn_a_star.cpp
++++ b/src/planner/path_searching/src/dyn_a_star.cpp
+@@ -233,9 +233,9 @@
+         time_2 = node_->get_clock().now();
+-        if ((time_2 - time_1).seconds() > 0.2)
++        if ((time_2 - time_1).seconds() > 5.0)
+         {
+-            RCLCPP_WARN(rclcpp::get_logger("AstarSearch"), "Failed in A star path searching !!! 0.2 seconds time limit exceeded.");
++            RCLCPP_WARN(rclcpp::get_logger("AstarSearch"), "Failed in A star path searching !!! 5.0 seconds time limit exceeded.");
+             return INFINITE_COST;
+         }

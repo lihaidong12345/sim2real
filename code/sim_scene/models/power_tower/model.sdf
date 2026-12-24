@@ -1,0 +1,67 @@
+<?xml version="1.0"?>
+<sdf version="1.10">
+  <model name="power_tower">
+    <static>true</static>
+    <link name="body">
+      <!-- 塔身：r=0.5m, h=24m -->
+      <visual name="pole_v">
+        <pose>0 0 12 0 0 0</pose>
+        <geometry><cylinder><radius>0.5</radius><length>24</length></cylinder></geometry>
+        <material>
+          <ambient>0.35 0.35 0.38 1</ambient>
+          <diffuse>0.45 0.45 0.5 1</diffuse>
+          <specular>0.3 0.3 0.3 1</specular>
+        </material>
+      </visual>
+      <collision name="pole_c">
+        <pose>0 0 12 0 0 0</pose>
+        <geometry><cylinder><radius>0.5</radius><length>24</length></cylinder></geometry>
+      </collision>
+
+      <!-- 上层横担：12m(沿Y) x 0.6 x 0.6 @ z=22 -->
+      <visual name="arm_upper_v">
+        <pose>0 0 22 0 0 0</pose>
+        <geometry><box><size>0.6 12 0.6</size></box></geometry>
+        <material>
+          <ambient>0.35 0.35 0.38 1</ambient>
+          <diffuse>0.45 0.45 0.5 1</diffuse>
+        </material>
+      </visual>
+      <collision name="arm_upper_c">
+        <pose>0 0 22 0 0 0</pose>
+        <geometry><box><size>0.6 12 0.6</size></box></geometry>
+      </collision>
+
+      <!-- 下层横担：8m(沿Y) x 0.6 x 0.5 @ z=18 -->
+      <visual name="arm_lower_v">
+        <pose>0 0 18 0 0 0</pose>
+        <geometry><box><size>0.6 8 0.5</size></box></geometry>
+        <material>
+          <ambient>0.35 0.35 0.38 1</ambient>
+          <diffuse>0.45 0.45 0.5 1</diffuse>
+        </material>
+      </visual>
+      <collision name="arm_lower_c">
+        <pose>0 0 18 0 0 0</pose>
+        <geometry><box><size>0.6 8 0.5</size></box></geometry>
+      </collision>
+
+      <!-- 绝缘子串 x3（挂点 y=-5/0/+5，悬垂 1m，底端 z=21 为导线挂高） -->
+      <visual name="insulator_l_v">
+        <pose>0 -5 21.5 0 0 0</pose>
+        <geometry><cylinder><radius>0.06</radius><length>1.0</length></cylinder></geometry>
+        <material><ambient>0.5 0.45 0.2 1</ambient><diffuse>0.7 0.65 0.3 1</diffuse></material>
+      </visual>
+      <visual name="insulator_m_v">
+        <pose>0 0 21.5 0 0 0</pose>
+        <geometry><cylinder><radius>0.06</radius><length>1.0</length></cylinder></geometry>
+        <material><ambient>0.5 0.45 0.2 1</ambient><diffuse>0.7 0.65 0.3 1</diffuse></material>
+      </visual>
+      <visual name="insulator_r_v">
+        <pose>0 5 21.5 0 0 0</pose>
+        <geometry><cylinder><radius>0.06</radius><length>1.0</length></cylinder></geometry>
+        <material><ambient>0.5 0.45 0.2 1</ambient><diffuse>0.7 0.65 0.3 1</diffuse></material>
+      </visual>
+    </link>
+  </model>
+</sdf>

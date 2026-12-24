@@ -1,0 +1,719 @@
+<!DOCTYPE html>
+<!-- 票86 原型(throwaway):狗训练监控「回放面板」交互形态 react 台(假数据,不接真链路)。
+     四问四轴,URL ?cmp=&panel=&tl=&tier= 底栏热切换(不重载):
+       cmp=side|switch   Q2 多 ckpt 对比:并排双窗 vs 单窗切换
+       panel=tabs|split|page Q4 曲线监控与回放关系:同页 tabs / 常驻分栏 / 两页
+       tl=full|min       Q1 时间轴形态:全功能运输条 vs 极简刷条
+       tier=L1|L2|L3     Q3 兜底呈现:L1 静态机体 / L2 +足接触指示 / L3 +假关节驱动+姿态曲线叠加
+     假数据=程序化 rollout(8 ckpt×600 帧@50Hz,12 假关节角+基座位姿+progress+4 足接触;
+     早期 ckpt 走烂=低速/乱相/跌倒,后期走得稳——对齐 8 ckpt 回放演示叙事)。
+     机体=程序化占位盒狗(go2.glb 四腿同 accessor 叠原点为坏导出,不可用;占位反而贴 Q3 原意)。
+     舞台=probe82 惯例减配:Sky+ACES+草地台(不载 kannonzaki 88 万面——并排多窗用不起,回放面板不考场景)。 -->
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>票86 原型 · 狗训练回放面板形态台</title>
+<style>
+  :root { --ink:#0f172a; --panel:#0b1220; --line:#233047; --ok:#2bd97b; --warn:#f5b73d; --bad:#ff5d5d; --cyan:#39c6f4; --txt:#e8eef7; --sub:#9fb0c8; }
+  * { box-sizing:border-box }
+  html,body { margin:0; height:100%; overflow:hidden; font:13px/1.45 "Segoe UI",system-ui,sans-serif; background:#111a2c; color:var(--txt) }
+  button { font:inherit; cursor:pointer }
+  /* ---------- 假平台壳 ---------- */
+  #chrome { height:100%; display:grid; grid-template-rows:42px 1fr; grid-template-columns:56px 1fr }
+  #chrome header { grid-column:1/3; background:var(--panel); border-bottom:1px solid var(--line); display:flex; align-items:center; gap:12px; padding:0 14px }
+  #chrome header .crumb { color:var(--sub) }
+  #chrome header .proto { margin-left:auto; color:var(--warn); border:1px solid var(--warn); border-radius:10px; padding:1px 8px; font-size:11px }
+  #navTabs { display:none; gap:2px; margin-left:14px }
+  body.panel-page #navTabs { display:flex }
+  #navTabs button { border:none; background:none; color:var(--sub); padding:5px 14px; border-radius:6px 6px 0 0; border-bottom:2px solid transparent }
+  #navTabs button.on { color:var(--txt); border-bottom-color:#2f5fe0; background:rgba(47,95,224,.12) }
+  #chrome nav { background:var(--panel); border-right:1px solid var(--line); display:flex; flex-direction:column; align-items:center; padding-top:10px; gap:14px; color:#5b6b84; font-size:17px }
+  #chrome main { padding:12px; overflow:hidden; min-width:0; min-height:0 }
+  #main { height:100%; min-height:0 }
+  body.panel-split #main { display:grid; grid-template-columns:minmax(0,1fr) 400px; gap:10px }
+  #curvesCol { display:none }
+  body.panel-split #curvesCol { display:flex; min-height:0 }
+  #curvesCol > #curvesPanel { flex:1; min-height:0 }
+  #main > #curvesPanel { height:100% }
+  /* ---------- 回放列 ---------- */
+  #repCol { height:100%; min-height:0; min-width:0; display:flex; flex-direction:column; gap:8px }
+  #repCol.hidden, #curvesPanel:not(.on) { display:none !important }
+  /* ckpt 选择行 */
+  #ckptRow { display:flex; align-items:center; gap:6px; flex-wrap:wrap }
+  #ckptRow .lab { color:var(--sub); font-size:12px; margin-right:2px }
+  .ckpt { border:1px solid var(--line); background:rgba(6,12,24,.6); color:var(--txt); border-radius:12px; padding:3px 10px; font-size:12px }
+  .ckpt .dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:5px; vertical-align:0 }
+  .ckpt.on { border-color:var(--ok); color:var(--ok); background:rgba(43,217,123,.08) }
+  .ckpt.cmp { border-style:dashed; border-color:#c58f3f; color:#e8b36a }
+  #cmpWrap { display:flex; align-items:center; gap:6px; margin-left:8px }
+  #cmpWrap select { background:var(--panel); color:var(--txt); border:1px solid var(--line); border-radius:6px; padding:3px 6px; font:inherit; font-size:12px }
+  #btnSwap { border:1px solid var(--line); background:rgba(6,12,24,.6); color:var(--txt); border-radius:12px; padding:3px 10px; font-size:12px }
+  #btnSwap:hover { border-color:#c58f3f }
+  /* tabs 形态页签 */
+  #tabrow { display:none; gap:2px; border-bottom:1px solid var(--line) }
+  body.panel-tabs #tabrow { display:flex }
+  #tabrow button { border:none; background:none; color:var(--sub); padding:6px 16px; border-bottom:2px solid transparent; font-size:13px }
+  #tabrow button.on { color:var(--txt); border-bottom-color:var(--cyan) }
+  /* 3D 舞台 */
+  #stageWrap { position:relative; flex:1; min-height:0; border:1px solid var(--line); border-radius:8px; overflow:hidden; background:#000 }
+  #stageWrap canvas { display:block; position:absolute; inset:0 }
+  #splitline { position:absolute; top:0; bottom:0; left:50%; width:6px; margin-left:-3px; background:#111a2c; z-index:4; pointer-events:none }
+  body.cmp-switch #splitline { display:none }
+  .winchip { position:absolute; top:10px; z-index:5; background:rgba(6,12,24,.72); border:1px solid rgba(120,150,190,.3); border-radius:12px; padding:3px 10px; font-size:12px; pointer-events:none; white-space:nowrap }
+  .winchip b { font-weight:600 }
+  #chipL { left:10px } #chipR { right:10px; border-color:rgba(197,143,63,.55); color:#e8b36a }
+  body.cmp-switch #chipR { display:none }
+  #tierChips { position:absolute; left:10px; bottom:12px; z-index:5; display:flex; gap:4px; background:rgba(6,12,24,.72); border:1px solid rgba(120,150,190,.3); border-radius:12px; padding:3px 6px }
+  #tierChips button { border:none; background:none; color:var(--sub); border-radius:9px; padding:2px 9px; font-size:11px }
+  #tierChips button.on { background:#2f5fe0; color:#fff }
+  #hint { position:absolute; bottom:12px; left:50%; transform:translateX(-50%); z-index:5; font-size:11px; font-family:Consolas,monospace; color:#7e8ea6; pointer-events:none; white-space:nowrap }
+  #hint .k { display:inline-block; border:1px solid rgba(140,170,210,.5); border-radius:4px; padding:0 5px; margin:0 2px; font-size:10px }
+  #spark { position:absolute; right:10px; top:44px; z-index:5; background:rgba(6,12,24,.72); border:1px solid rgba(120,150,190,.3); border-radius:8px; padding:4px 6px 2px; pointer-events:none }
+  #spark .t { font-size:10px; color:var(--sub); margin-bottom:2px }
+  #sparkCv { display:block }
+  body.tier-L1 #spark, body.tier-L2 #spark { display:none }
+  /* 播放器(全功能) */
+  #playerFull { display:flex; align-items:center; gap:12px; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:8px 14px }
+  body.tl-min #playerFull { display:none }
+  #btnPlay { border:1px solid #2f5fe0; background:#2f5fe0; color:#fff; border-radius:8px; padding:4px 18px }
+  .seg { display:flex; border:1px solid var(--line); border-radius:8px; overflow:hidden }
+  .seg button { border:none; background:none; color:var(--sub); padding:3px 10px; font-size:12px }
+  .seg button.on { background:#2f5fe0; color:#fff }
+  .step { border:1px solid var(--line); background:none; color:var(--txt); border-radius:8px; padding:3px 10px }
+  #rng { flex:1; accent-color:#3d9e8e }
+  #timeLbl { font-family:Consolas,monospace; font-size:12px; color:var(--sub); white-space:nowrap }
+  /* 播放器(极简刷条) */
+  #playerMin { display:none; align-items:center; gap:10px; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:9px 14px }
+  body.tl-min #playerMin { display:flex }
+  #minBar { position:relative; flex:1; height:26px; border:1px solid var(--line); border-radius:6px; background:rgba(6,12,24,.8); cursor:crosshair; overflow:hidden }
+  #minFill { position:absolute; left:0; top:0; bottom:0; background:rgba(61,158,142,.4); border-right:2px solid #3d9e8e; pointer-events:none }
+  #minBar .flag { position:absolute; top:0; bottom:0; width:5px; background:var(--bad); opacity:.85; pointer-events:none }
+  #minLbl { font-family:Consolas,monospace; font-size:12px; color:var(--sub) }
+  #btnMinSpd { border:1px solid var(--line); background:none; color:var(--txt); border-radius:8px; padding:3px 10px; font-size:12px; min-width:44px }
+  /* 状态行 */
+  #statsLine { display:flex; gap:16px; flex-wrap:wrap; font-size:12px; color:var(--sub) }
+  #statsLine b { color:var(--txt); font-weight:600 }
+  #logLine { font-family:Consolas,monospace; font-size:11px; color:#6f8098; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+  /* ---------- 曲线面板(三形态共用,移动挂载) ---------- */
+  #curvesPanel { display:none; flex-direction:column; min-height:0; min-width:0; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px 12px; gap:6px; overflow:hidden }
+  #curvesPanel.on { display:flex }
+  #curvesPanel h3 { margin:0; font-size:13px; color:var(--txt) }
+  #curvesPanel .sub { font-size:11px; color:var(--sub) }
+  #curves2d { flex:1; min-height:0; width:100%; cursor:crosshair }
+  body.panel-page #curvesPanel.on { flex-direction:row; align-items:stretch }
+  body.panel-page #curvesPanel.on .cleft { flex:1.1; min-width:0; min-height:0; display:flex; flex-direction:column; gap:6px }
+  body.panel-page #curvesPanel.on .side { display:block; width:280px; margin-left:14px; border-left:1px solid var(--line); padding-left:14px; font-size:12px; color:var(--sub) }
+  body.panel-page #curvesPanel.on .side b { color:var(--txt) }
+  .cleft, .side { display:none }
+  #curvesPanel:not(.page-mode) .cleft { display:flex; flex:1; min-width:0; min-height:0; flex-direction:column; gap:6px }
+  /* ---------- 原型切换底栏(非被评物) ---------- */
+  #bar { position:fixed; left:50%; bottom:12px; transform:translateX(-50%); z-index:50; display:flex; align-items:center; gap:8px; background:#f2f6ff; color:var(--ink); border-radius:999px; padding:6px 12px; box-shadow:0 4px 18px rgba(0,0,0,.5); font-size:12px; white-space:nowrap }
+  #bar .seg2 { display:flex; border:1px solid #b9c6dd; border-radius:999px; overflow:hidden }
+  #bar .seg2 button { border:none; background:none; padding:3px 10px }
+  #bar .seg2 button.on { background:#2f5fe0; color:#fff }
+  #bar .t { color:#5a6b88 }
+</style>
+<script type="importmap">
+  { "imports": { "three": "./three.module.js", "three/addons/": "./examples/jsm/" } }
+</script>
+</head>
+<body class="cmp-side panel-split tl-full tier-L3">
+<div id="chrome">
+  <header><b>具身智能仿真平台</b><span class="crumb">训练监控 · kannonzaki · 狗训练回放(假数据)</span>
+    <span id="navTabs">
+      <button data-page="replay">仿真回放</button>
+      <button data-page="curves">曲线分析</button>
+    </span>
+    <span class="proto">PROTOTYPE 票86</span>
+  </header>
+  <nav><span title="场景">.Scene</span><span title="任务">.Task</span><span title="设备">.Dev</span><span title="证据">.Log</span></nav>
+  <main>
+    <div id="main">
+      <div id="repCol">
+        <div id="tabrow">
+          <button data-tab="replay" class="on">▶ 回放</button>
+          <button data-tab="curves">📈 曲线监控</button>
+        </div>
+        <div id="ckptRow">
+          <span class="lab">训练检查点</span>
+          <span id="ckptChips" style="display:flex;gap:6px;flex-wrap:wrap"></span>
+          <span id="cmpWrap">
+            <span class="lab">对比</span>
+            <select id="cmpSel"></select>
+            <button id="btnSwap" title="主/对比互换">⇄ 互换</button>
+          </span>
+        </div>
+        <div id="stageWrap">
+          <div id="splitline"></div>
+          <div class="winchip" id="chipL">—</div>
+          <div class="winchip" id="chipR">—</div>
+          <div id="tierChips">
+            <button data-t="L1" title="静态机体:位置/航向/拖尾,无腿动无足指示">L1 静态机体</button>
+            <button data-t="L2" title="+足接触指示:四足触地/摆动色球">L2 +足接触</button>
+            <button data-t="L3" title="+假关节驱动占位腿动画+姿态曲线叠加(真关节动画待票92)">L3 +姿态呈现</button>
+          </div>
+          <div id="spark"><div class="t">姿态曲线叠加(roll/pitch/FL 腿)· 假关节角</div><canvas id="sparkCv" width="240" height="86"></canvas></div>
+          <div id="hint"><span class="k">拖拽</span>环绕窗内机体 <span class="k">滚轮</span>距离 <span class="k">双击</span>复位相机 <span class="k">空格</span>播放/暂停 <span class="k">←→</span>±2s</div>
+        </div>
+        <div id="playerFull">
+          <button id="btnPlay">暂停</button>
+          <span class="seg" id="spdWrap">
+            <button data-s="0.5">0.5x</button><button data-s="1" class="on">1x</button><button data-s="2">2x</button><button data-s="4">4x</button>
+          </span>
+          <button class="step" id="btnStepB" title="后退 1 帧">⏮</button>
+          <button class="step" id="btnStepF" title="前进 1 帧">⏭</button>
+          <input id="rng" type="range" min="0" max="599" step="1" value="0">
+          <span id="timeLbl">T+0.0s / 12.0s</span>
+        </div>
+        <div id="playerMin">
+          <div id="minBar"><div id="minFill"></div></div>
+          <span id="minLbl">0.0/12.0s</span>
+          <button id="btnMinSpd" title="倍速循环 1x↔4x">1x</button>
+        </div>
+        <div id="statsLine"></div>
+        <div id="logLine">—</div>
+      </div>
+      <div id="curvesCol"></div>
+    </div>
+  </main>
+</div>
+<div id="curvesPanel">
+  <div class="cleft">
+    <h3>曲线监控 <span class="sub">— 假数据 · 8 ckpt 演示叙事</span></h3>
+    <canvas id="curves2d"></canvas>
+  </div>
+  <div class="side">
+    <div><b>怎么看</b></div>
+    <div>· <b>学习曲线</b>:各 ckpt 整段里程,点选切主 ckpt</div>
+    <div>· <b>进度曲线</b>:8 条 progress(t),点击/拖动=回放 seek</div>
+    <div>· <b>步态图</b>:主 ckpt 四足接触节律,红带=跌倒</div>
+    <div id="sideStats" style="margin-top:10px;line-height:1.8"></div>
+  </div>
+</div>
+<div id="bar">
+  <span class="t">对比</span>
+  <span class="seg2" id="segCmp"><button data-v="side">并排双窗</button><button data-v="switch">单窗切换</button></span>
+  <span class="t">分栏</span>
+  <span class="seg2" id="segPanel"><button data-v="tabs">同页 tabs</button><button data-v="split">常驻分栏</button><button data-v="page">两页</button></span>
+  <span class="t">时间轴</span>
+  <span class="seg2" id="segTl"><button data-v="full">全功能运输条</button><button data-v="min">极简刷条</button></span>
+  <span class="t">呈现</span>
+  <span class="seg2" id="segTier"><button data-v="L1">L1 静态</button><button data-v="L2">L2 +足接触</button><button data-v="L3">L3 +姿态</button></span>
+</div>
+<script type="module">
+import * as THREE from 'three'
+import { Sky } from './examples/jsm/objects/Sky.js'
+
+/* ============ 常量 ============ */
+const HZ = 50, T = 12, N = HZ * T                       // 600 帧 @50Hz = 12s
+const CKPTS = ['ckpt-1000','ckpt-2000','ckpt-3000','ckpt-4000','ckpt-5000','ckpt-6000','ckpt-7000','ckpt-8000']
+const ROUTE_LEN = 24, X0 = -12                          // 航线 24m:起点旗 x=-12 → 终点旗 +12
+const $ = id => document.getElementById(id)
+const log = m => { $('logLine').textContent = m }
+const ckc = i => new THREE.Color().setHSL(0.02 + (i / 7) * 0.36, 0.62, 0.55)  // 红→黄→绿
+
+/* ============ 假数据:程序化 rollout(手造口径,可复现) ============ */
+function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 } }
+function fallWins(i) { const q = i / 7
+  if (q < 0.15) return [[120, 65], [400, 70]]          // ckpt-1000 两跌
+  if (q < 0.35) return [[150, 65], [430, 65]]          // ckpt-2000 两跌
+  if (q < 0.55) return i === 2 ? [[260, 70]] : [[300, 68]]  // 3000/4000 各一跌
+  return [] }
+const LEGS = ['FL', 'FR', 'RL', 'RR']
+const PHJ = [0, Math.PI, Math.PI, 0]                    // trot 对角同相:FL~RR / FR~RL
+const STAND_THIGH = -0.25, STAND_CALF = -0.9
+function makeRollout(i) {
+  const q = i / 7, rng = mulberry32(i * 7919 + 13)
+  const f = 1.6 + 1.2 * q                                // 步频随 ckpt 升
+  const phN = [0, 1, 2, 3].map(() => (1 - q) * (rng() - 0.5) * 1.6)  // 腿相位乱(早期)
+  const fw = fallWins(i)
+  const fr = [], x = X0
+  let px = X0
+  for (let k = 0; k < N; k++) {
+    const t = k / HZ
+    const fall = fw.find(w => k >= w[0] && k < w[0] + w[1])
+    let v = (0.35 + 1.75 * q) * (1 + (1 - q) * 0.35 * Math.sin(2 * Math.PI * 3 * t / T + i * 2))
+    if (fall) v = 0
+    px = Math.min(px + v / HZ, X0 + ROUTE_LEN)
+    const drift = (1 - q)
+    const z = drift * (0.5 * Math.sin(2 * Math.PI * t / 9 + i * 2) + 0.15 * (rng() - 0.5))
+    const yaw = drift * (0.35 * Math.sin(2 * Math.PI * t / 7 + i * 3) + 0.15 * (rng() - 0.5))
+    const wob = 0.02 + 0.09 * (1 - q)
+    const roll = fall ? (fw.indexOf(fall) % 2 ? -1.3 : 1.3)
+      : wob * Math.sin(2 * Math.PI * f * t) + (1 - q) * 0.5 * (rng() - 0.5)
+    const pitch = fall ? 0.15 : 0.5 * wob * Math.sin(2 * Math.PI * f * t + Math.PI / 2) + (1 - q) * 0.3 * (rng() - 0.5)
+    const y = fall ? 0.15 : 0.27 + 0.015 * Math.sin(4 * Math.PI * f * t) + (1 - q) * 0.02 * (rng() - 0.5)
+    const j = [], ct = []
+    for (let l = 0; l < 4; l++) {
+      const ph = 2 * Math.PI * f * t + PHJ[l] + phN[l]
+      if (fall) { j.push([0, l % 2 ? 0.55 : -0.6, -0.25]); ct.push(rng() > 0.7) }
+      else {
+        j.push([
+          0.06 * Math.sin(ph) + (1 - q) * 0.15 * (rng() - 0.5),
+          STAND_THIGH + (0.45 + 0.1 * q) * Math.sin(ph) + (1 - q) * 0.22 * (rng() - 0.5),
+          STAND_CALF - Math.max(0, Math.sin(ph + 1.9)) * (0.5 + 0.15 * q)])
+        ct.push(Math.sin(ph) > 0)
+      }
+    }
+    fr.push({ x: px, y, z, yaw, roll, pitch, j, ct })
+  }
+  const dist = fr[N - 1].x - X0
+  return { i, q, f, fr, falls: fw, stats: { dist, avgV: dist / T, falls: fw.length, prog: dist / ROUTE_LEN } }
+}
+const R = CKPTS.map((_, i) => makeRollout(i))
+
+/* ============ 三维舞台(probe82 惯例减配:不载 kannonzaki,多窗渲染用不起) ============ */
+const vp = $('stageWrap')
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true })
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
+renderer.toneMapping = THREE.ACESFilmicToneMapping
+renderer.toneMappingExposure = 1.05
+renderer.domElement.id = 'glcv'
+vp.appendChild(renderer.domElement)
+const scene = new THREE.Scene()
+const sunDir = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - 52), THREE.MathUtils.degToRad(168))
+{
+  const sky = new Sky(); sky.scale.setScalar(1800); scene.add(sky)
+  const u = sky.material.uniforms
+  u.turbidity.value = 6; u.rayleigh.value = 2.6; u.mieCoefficient.value = 0.004; u.mieDirectionalG.value = 0.8
+  u.sunPosition.value.copy(sunDir)
+  const horizon = '#e9ebe8'
+  scene.background = new THREE.Color(horizon)
+  scene.fog = new THREE.Fog(horizon, 350, 1350)
+  const cv = document.createElement('canvas'); cv.width = cv.height = 256
+  const ctx = cv.getContext('2d'); ctx.fillStyle = '#8d8a83'; ctx.fillRect(0, 0, 256, 256)
+  for (let i = 0; i < 9000; i++) {
+    const g = Math.random() * 46 - 20
+    ctx.fillStyle = `rgb(${141 + g},${138 + g},${131 + g})`
+    ctx.fillRect(Math.random() * 256, Math.random() * 256, 2, 2)
+  }
+  const tex = new THREE.CanvasTexture(cv)
+  tex.wrapS = tex.wrapT = THREE.MirroredRepeatWrapping; tex.repeat.set(96, 96)
+  tex.colorSpace = THREE.SRGBColorSpace
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(1200, 1200),
+    new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95 }))
+  ground.rotation.x = -Math.PI / 2; scene.add(ground)
+  const grid = new THREE.GridHelper(1200, 150, '#8a8f96', '#82878e')
+  grid.material.opacity = 0.35; grid.material.transparent = true; scene.add(grid)
+}
+scene.add(new THREE.HemisphereLight(0xcfe0ff, 0x8a7a5a, 0.9))
+const sun = new THREE.DirectionalLight(0xfff2dc, 2.0); sun.position.copy(sunDir).multiplyScalar(500); scene.add(sun)
+
+// 航线:起点/终点旗 + 虚线
+function flag(x, color) {
+  const g = new THREE.Group()
+  g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.6), new THREE.MeshStandardMaterial({ color: 0x4a5568 })).translateY(0.8))
+  const tri = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.36, 4), new THREE.MeshStandardMaterial({ color }))
+  tri.rotation.z = -Math.PI / 2; tri.position.set(0.2, 1.42, 0); g.add(tri)
+  g.position.set(x, 0, 0); scene.add(g)
+}
+flag(X0, 0x2bd97b); flag(X0 + ROUTE_LEN, 0xff5d5d)
+{
+  const pts = []
+  for (let k = 0; k <= 60; k++) pts.push(new THREE.Vector3(X0 + ROUTE_LEN * k / 60, 0.02, 0))
+  const geo = new THREE.BufferGeometry().setFromPoints(pts)
+  const ln = new THREE.Line(geo, new THREE.LineDashedMaterial({ color: 0x39c6f4, dashSize: 0.4, gapSize: 0.3, transparent: true, opacity: 0.6 }))
+  ln.computeLineDistances(); scene.add(ln)
+}
+
+/* ============ 占位盒狗(12 假关节 pivot 链;go2.glb 坏导出不可用,占位贴 Q3 原意) ============ */
+const M_BODY = c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.6 })
+const M_LEG = new THREE.MeshStandardMaterial({ color: 0x2a3444, roughness: 0.7 })
+function buildDog(color) {
+  const dog = new THREE.Group()
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.40, 0.12, 0.15), M_BODY(color)); body.position.y = 0.27; dog.add(body)
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.09, 0.09), M_BODY(color)); head.position.set(0.24, 0.31, 0); dog.add(head)
+  const legs = [], feet = [], knees = [], thighs = []
+  const hipPos = [[0.15, 0.08], [0.15, -0.08], [-0.15, 0.08], [-0.15, -0.08]]  // FL FR RL RL? → FL FR RL RR(z=+ 左)
+  for (let l = 0; l < 4; l++) {
+    const [lx, lz] = hipPos[l]
+    const hip = new THREE.Group(); hip.position.set(lx, 0.21, lz); dog.add(hip)
+    const hipM = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.05), M_LEG); hip.add(hipM)
+    const thigh = new THREE.Group(); hip.add(thigh)
+    const thM = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.14, 0.045), M_LEG); thM.position.y = -0.06; thigh.add(thM)
+    const knee = new THREE.Group(); knee.position.y = -0.13; thigh.add(knee)
+    const caM = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.13, 0.04), M_LEG); caM.position.y = -0.065; knee.add(caM)
+    const foot = new THREE.Mesh(new THREE.SphereGeometry(0.028, 10, 10), new THREE.MeshStandardMaterial({ color: 0x111820 })); foot.position.y = -0.135; knee.add(foot)
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.04, 10, 10),
+      new THREE.MeshBasicMaterial({ color: 0x2bd97b, transparent: true, opacity: 0.9 }))
+    ball.position.y = -0.135; knee.add(ball)
+    legs.push(hip); thighs.push(thigh); knees.push(knee); feet.push(ball)
+  }
+  scene.add(dog)
+  return { dog, thighs, knees, feet }
+}
+const DOGS = CKPTS.map((_, i) => buildDog(ckc(i)))
+// 拖尾轨迹(整条预建,drawRange 随帧)
+const TRAILS = R.map(r => {
+  const pts = r.fr.map((f, k) => new THREE.Vector3(f.x, 0.03, f.z))
+  const geo = new THREE.BufferGeometry().setFromPoints(pts)
+  const ln = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: ckc(r.i), transparent: true, opacity: 0.85 }))
+  geo.setDrawRange(0, 0); scene.add(ln); return ln
+})
+
+/* ============ 状态 ============ */
+const S = {
+  cmp: 'side', panel: 'split', tl: 'full', tier: 'L3', page: 'replay', tab: 'replay',
+  main: 7, cmpI: 0, frame: 120, playing: true, speed: 1,
+  wins: [ { az: Math.PI * 0.92, el: 0.30, dist: 4.6 }, { az: Math.PI * 0.92, el: 0.30, dist: 4.6 } ],
+}
+const camA = new THREE.PerspectiveCamera(50, 1, 0.1, 2500)
+const camB = new THREE.PerspectiveCamera(50, 1, 0.1, 2500)
+const CAMS = [camA, camB]
+function winDogIds() { return S.cmp === 'side' ? [S.main, S.cmpI] : [S.main] }
+
+/* ============ 姿态应用 ============ */
+function poseDog(i, k) {
+  const f = R[i].fr[Math.max(0, Math.min(N - 1, k | 0))]
+  const d = DOGS[i]
+  d.dog.position.set(f.x, f.y, f.z)
+  d.dog.rotation.set(f.roll, f.yaw, f.pitch, 'YZX')   // yaw(Y)→pitch(Z 横轴)→roll(X 前轴)
+  const live = S.tier === 'L3'
+  for (let l = 0; l < 4; l++) {
+    const a = live ? f.j[l] : [0, STAND_THIGH, STAND_CALF]
+    d.thighs[l].rotation.z = a[1]
+    d.knees[l].rotation.z = a[2]
+    d.feet[l].visible = S.tier !== 'L1'
+    d.feet[l].material.color.setHex(f.ct[l] ? 0x2bd97b : 0x5b6b84)
+  }
+  TRAILS[i].geometry.setDrawRange(0, Math.max(0, (k | 0) + 1))
+}
+
+/* ============ 相机(窗内拖拽环绕/滚轮距离,双击复位) ============ */
+function updateCam(ci) {
+  const ids = winDogIds(), id = ids[ci]
+  const f = R[id].fr[S.frame | 0]
+  const w = S.wins[ci], tgt = new THREE.Vector3(f.x, f.y + 0.15, f.z)
+  const ce = Math.cos(w.el)
+  CAMS[ci].position.set(
+    tgt.x + w.dist * ce * Math.sin(w.az),
+    Math.max(0.25, tgt.y + w.dist * Math.sin(w.el)),
+    tgt.z + w.dist * ce * Math.cos(w.az))
+  CAMS[ci].lookAt(tgt)
+}
+let drag = null
+renderer.domElement.addEventListener('pointerdown', e => {
+  const r = renderer.domElement.getBoundingClientRect()
+  const ci = S.cmp === 'side' && (e.clientX - r.left) > r.width / 2 ? 1 : 0
+  drag = { ci, x: e.clientX, y: e.clientY }
+  renderer.domElement.setPointerCapture(e.pointerId)
+})
+renderer.domElement.addEventListener('pointermove', e => {
+  if (!drag) return
+  const w = S.wins[drag.ci]
+  w.az -= (e.clientX - drag.x) * 0.006
+  w.el = THREE.MathUtils.clamp(w.el + (e.clientY - drag.y) * 0.005, -0.1, 1.35)
+  drag.x = e.clientX; drag.y = e.clientY
+})
+addEventListener('pointerup', () => { drag = null })
+renderer.domElement.addEventListener('wheel', e => {
+  e.preventDefault()
+  const r = renderer.domElement.getBoundingClientRect()
+  const ci = S.cmp === 'side' && (e.clientX - r.left) > r.width / 2 ? 1 : 0
+  const w = S.wins[ci]
+  w.dist = THREE.MathUtils.clamp(w.dist * (e.deltaY > 0 ? 1.1 : 1 / 1.1), 1.2, 30)
+}, { passive: false })
+renderer.domElement.addEventListener('dblclick', e => {
+  const r = renderer.domElement.getBoundingClientRect()
+  const ci = S.cmp === 'side' && (e.clientX - r.left) > r.width / 2 ? 1 : 0
+  Object.assign(S.wins[ci], { az: Math.PI * 0.92, el: 0.30, dist: 4.6 })
+})
+
+/* ============ 尺寸(probe82 教训:setSize 必带 updateStyle,DPR>1 画布溢出根因) ============ */
+function resize() {
+  const w = vp.clientWidth || 800, h = vp.clientHeight || 400
+  renderer.setSize(w, h)
+}
+new ResizeObserver(resize).observe(vp); addEventListener('resize', resize)
+
+/* ============ 渲染一帧(scissor 多窗) ============ */
+function renderStage() {
+  const W = vp.clientWidth, H = vp.clientHeight
+  if (W < 2 || H < 2) return
+  const ids = winDogIds()
+  for (let i = 0; i < 8; i++) DOGS[i].dog.visible = ids.includes(i)
+  renderer.setScissorTest(true)
+  if (S.cmp === 'side') {
+    const w2 = Math.floor((W - 6) / 2)
+    for (let c = 0; c < 2; c++) {
+      const x0 = c === 0 ? 0 : w2 + 6
+      renderer.setViewport(x0, 0, w2, H); renderer.setScissor(x0, 0, w2, H)
+      CAMS[c].aspect = w2 / H; CAMS[c].updateProjectionMatrix()
+      updateCam(c)
+      renderer.render(scene, CAMS[c])
+    }
+  } else {
+    renderer.setViewport(0, 0, W, H); renderer.setScissor(0, 0, W, H)
+    CAMS[0].aspect = W / H; CAMS[0].updateProjectionMatrix()
+    updateCam(0)
+    renderer.render(scene, CAMS[0])
+  }
+  renderer.setScissorTest(false)
+}
+
+/* ============ 播放控制 ============ */
+function seek(f, why) {
+  S.frame = THREE.MathUtils.clamp(f, 0, N - 1)
+  if (why) log(`seek → 帧 ${S.frame | 0}(${(S.frame / HZ).toFixed(1)}s)${why}`)
+}
+function setPlaying(p) { S.playing = p; $('btnPlay').textContent = p ? '暂停' : '播放' }
+function setSpeed(s) { S.speed = s; $('btnMinSpd').textContent = s > 1 ? '4x' : '1x'
+  for (const b of $('spdWrap').querySelectorAll('button')) b.classList.toggle('on', +b.dataset.s === s) }
+
+/* ============ UI:ckpt chips / 对比 / stats ============ */
+const chipsBox = $('ckptChips')
+CKPTS.forEach((nm, i) => {
+  const b = document.createElement('button')
+  b.className = 'ckpt'; b.dataset.i = i
+  b.innerHTML = `<span class="dot" style="background:#${ckc(i).getHexString()}"></span>${nm}`
+  b.title = `里程 ${R[i].stats.dist.toFixed(1)}m · 均速 ${R[i].stats.avgV.toFixed(2)}m/s · 跌倒 ${R[i].stats.falls}`
+  b.onclick = () => { S.main = i; if (S.cmp === 'side' && S.cmpI === i) S.cmpI = i === 0 ? 7 : 0; syncCkpt(); log(`主 ckpt → ${nm}`) }
+  chipsBox.appendChild(b)
+  const o = document.createElement('option'); o.value = i; o.textContent = nm; $('cmpSel').appendChild(o)
+})
+$('cmpSel').onchange = e => { S.cmpI = +e.target.value; syncCkpt(); log(`对比 ckpt → ${CKPTS[S.cmpI]}`) }
+$('btnSwap').onclick = () => { [S.main, S.cmpI] = [S.cmpI, S.main]; syncCkpt(); log('主/对比互换') }
+function statTxt(i, cur) {
+  const st = R[i].stats
+  const distSoFar = (R[i].fr[S.frame | 0].x - X0)
+  return `<b>${CKPTS[i]}</b> · 里程 ${distSoFar.toFixed(1)}/${st.dist.toFixed(1)}m · 均速 ${st.avgV.toFixed(2)}m/s · 跌倒 ${st.falls} · 完成 ${(st.prog * 100).toFixed(0)}%`
+}
+function syncCkpt() {
+  for (const b of chipsBox.querySelectorAll('.ckpt')) {
+    b.classList.toggle('on', +b.dataset.i === S.main)
+    b.classList.toggle('cmp', S.cmp === 'side' && +b.dataset.i === S.cmpI)
+  }
+  $('cmpSel').value = S.cmpI
+  $('cmpWrap').style.display = S.cmp === 'side' ? '' : 'none'
+  rebuildFlags()
+  drawCurves()
+}
+
+/* ============ 曲线面板 2D(学习曲线/进度线/步态图,点选 ckpt+seek 联动) ============ */
+const c2 = $('curves2d')
+let curveBlocks = []
+function drawCurves() {
+  const w = c2.clientWidth, h = c2.clientHeight
+  if (!w || !h) return
+  const dpr = Math.min(devicePixelRatio, 2)
+  if (c2.width !== (w * dpr | 0) || c2.height !== (h * dpr | 0)) { c2.width = w * dpr | 0; c2.height = h * dpr | 0 }
+  const g = c2.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0)
+  g.clearRect(0, 0, w, h)
+  g.font = '11px Consolas,monospace'
+  const padL = 34, padR = 8, gap = 12
+  const iw = w - padL - padR
+  const hLearn = Math.max(70, h * 0.20), hProg = Math.max(80, h * 0.30), hGait = Math.max(64, h * 0.26)
+  let y0 = 16
+  curveBlocks = []
+  // —— 块1 学习曲线(末里程 vs ckpt) ——
+  { const hh = hLearn
+    g.fillStyle = '#9fb0c8'; g.fillText('学习曲线 · 各 ckpt 整段里程(m,点选切主)', padL, y0 - 3)
+    const y1 = y0 + 4, yh = hh - 16
+    g.strokeStyle = '#233047'; g.strokeRect(padL, y1, iw, yh)
+    const X = i => padL + iw * (i + 0.5) / 8, Y = v => y1 + yh * (1 - v / ROUTE_LEN)
+    g.beginPath()
+    for (let i = 0; i < 8; i++) { const x = X(i), y = Y(R[i].stats.dist); i ? g.lineTo(x, y) : g.moveTo(x, y) }
+    g.strokeStyle = '#7ec9ff'; g.lineWidth = 1.6; g.stroke(); g.lineWidth = 1
+    for (let i = 0; i < 8; i++) {
+      g.fillStyle = '#' + ckc(i).getHexString()
+      g.beginPath(); g.arc(X(i), Y(R[i].stats.dist), i === S.main ? 5 : 3, 0, 7); g.fill()
+      if (i === S.cmpI && S.cmp === 'side') { g.strokeStyle = '#e8b36a'; g.beginPath(); g.arc(X(i), Y(R[i].stats.dist), 7, 0, 7); g.stroke() }
+      g.fillStyle = '#6f8098'; g.fillText(R[i].stats.dist.toFixed(0), X(i) - 8, Y(R[i].stats.dist) - 7)
+    }
+    curveBlocks.push({ id: 'learn', y0: y1, y1: y1 + yh })
+    y0 += hh + gap }
+  // —— 块2 progress(t) 8 线 + cursor ——
+  { const hh = hProg
+    g.fillStyle = '#9fb0c8'; g.fillText('进度曲线 progress(t) · 点击/拖动 = 回放 seek', padL, y0 - 3)
+    const y1 = y0 + 4, yh = hh - 16
+    g.strokeStyle = '#233047'; g.strokeRect(padL, y1, iw, yh)
+    for (let i = 0; i < 8; i++) {
+      g.beginPath()
+      for (let k = 0; k < N; k += 4) {
+        const x = padL + iw * k / (N - 1), y = y1 + yh * (1 - (R[i].fr[k].x - X0) / ROUTE_LEN)
+        k ? g.lineTo(x, y) : g.moveTo(x, y)
+      }
+      g.strokeStyle = '#' + ckc(i).getHexString(); i === S.main ? g.lineWidth = 2 : g.lineWidth = 1; g.globalAlpha = i === S.main ? 1 : 0.55
+      g.stroke(); g.globalAlpha = 1; g.lineWidth = 1
+    }
+    const cx = padL + iw * S.frame / (N - 1)
+    g.strokeStyle = '#fff'; g.beginPath(); g.moveTo(cx, y1); g.lineTo(cx, y1 + yh); g.stroke()
+    curveBlocks.push({ id: 'seek', y0: y1, y1: y1 + yh })
+    y0 += hh + gap }
+  // —— 块3 步态图(主 ckpt 四足接触 + 跌倒红带) ——
+  { const hh = hGait, r = R[S.main]
+    g.fillStyle = '#9fb0c8'; g.fillText(`步态图 · ${CKPTS[S.main]} 四足接触节律(绿=触地) · 红带=跌倒`, padL, y0 - 3)
+    const y1 = y0 + 4, yh = hh - 16, rowH = yh / 4
+    for (let l = 0; l < 4; l++) {
+      const ry = y1 + rowH * l
+      g.fillStyle = '#6f8098'; g.fillText(LEGS[l], 8, ry + rowH / 2 + 3)
+      for (let wI = 0; wI < r.falls.length; wI++) {
+        const [fs, fd] = r.falls[wI]
+        g.fillStyle = 'rgba(255,93,93,.22)'
+        g.fillRect(padL + iw * fs / (N - 1), ry, iw * fd / (N - 1), rowH)
+      }
+      let run = null
+      for (let k = 0; k < N; k++) {
+        if (r.fr[k].ct[l] && run === null) run = k
+        if ((!r.fr[k].ct[l] || k === N - 1) && run !== null) {
+          g.fillStyle = '#' + ckc(S.main).getHexString()
+          g.fillRect(padL + iw * run / (N - 1), ry + rowH * 0.18, iw * (k - run) / (N - 1), rowH * 0.64)
+          run = null
+        }
+      }
+    }
+    g.strokeStyle = '#233047'; g.strokeRect(padL, y1, iw, yh)
+    const cx = padL + iw * S.frame / (N - 1)
+    g.strokeStyle = '#fff'; g.beginPath(); g.moveTo(cx, y1); g.lineTo(cx, y1 + yh); g.stroke()
+    curveBlocks.push({ id: 'seek', y0: y1, y1: y1 + yh })
+    y0 += hh + gap }
+  $('sideStats').innerHTML =
+    `<div><b>${CKPTS[S.main]}</b>(主):里程 ${R[S.main].stats.dist.toFixed(1)}m · 跌倒 ${R[S.main].stats.falls}</div>` +
+    (S.cmp === 'side' ? `<div><b>${CKPTS[S.cmpI]}</b>(对比):里程 ${R[S.cmpI].stats.dist.toFixed(1)}m · 跌倒 ${R[S.cmpI].stats.falls}</div>` : '') +
+    `<div style="margin-top:6px">学习曲线单调上升=「看得见的学习」;早期 ckpt 红色、跌倒多。</div>`
+}
+let seekDrag = false
+function curvePointer(e, click) {
+  const r = c2.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top
+  const blk = curveBlocks.find(b => y >= b.y0 - 4 && y <= b.y1 + 4)
+  if (!blk) return
+  const padL = 34, iw = r.width - padL - 8
+  if (blk.id === 'learn') {
+    const i = THREE.MathUtils.clamp(Math.floor((x - padL) / iw * 8), 0, 7)
+    S.main = i; if (S.cmp === 'side' && S.cmpI === i) S.cmpI = i === 0 ? 7 : 0
+    syncCkpt(); log(`曲线点选主 ckpt → ${CKPTS[i]}`)
+  } else { seek((x - padL) / iw * (N - 1), '(曲线)'); drawCurves() }
+}
+c2.addEventListener('pointerdown', e => { seekDrag = true; c2.setPointerCapture(e.pointerId); curvePointer(e, true) })
+c2.addEventListener('pointermove', e => { if (seekDrag) curvePointer(e) })
+addEventListener('pointerup', () => { seekDrag = false })
+
+/* ============ 姿态曲线叠加(L3,右上角) ============ */
+const sp = $('sparkCv'), spg = sp.getContext('2d')
+function drawSpark() {
+  const w = sp.width, h = sp.height
+  spg.clearRect(0, 0, w, h)
+  const r = R[S.main], K = 120, k0 = Math.max(0, (S.frame | 0) - K)
+  const series = [
+    { f: f => f.roll, c: '#39c6f4' }, { f: f => f.pitch, c: '#f5b73d' },
+    { f: f => f.j[0][1] * 0.5, c: '#2bd97b' }, { f: f => f.j[0][2] * 0.4, c: '#e8b36a' }]
+  for (const s of series) {
+    spg.beginPath()
+    for (let k = 0; k < K; k++) {
+      const f = r.fr[Math.min(N - 1, k0 + k)]
+      const y = h / 2 - s.f(f) * h * 0.9
+      k ? spg.lineTo(k * w / K, y) : spg.moveTo(0, y)
+    }
+    spg.strokeStyle = s.c; spg.stroke()
+  }
+  spg.fillStyle = 'rgba(255,255,255,.5)'; spg.fillRect(0, h / 2, w, 1)
+}
+
+/* ============ HUD 文本(节流 100ms) ============ */
+function hud() {
+  const k = S.frame | 0
+  const ids = winDogIds()
+  const chip = i => { const d = (R[i].fr[k].x - X0); return `<b style="color:#${ckc(i).getHexString()}">${CKPTS[i]}</b> · ${(d / ROUTE_LEN * 100).toFixed(0)}% · ${d.toFixed(1)}m` }
+  $('chipL').innerHTML = chip(ids[0]) + (S.cmp === 'side' ? ' <span style="color:#6f8098">(主)</span>' : '')
+  if (ids[1] !== undefined) $('chipR').innerHTML = chip(ids[1]) + ' <span style="color:#6f8098">(对比)</span>'
+  $('timeLbl').textContent = `T+${(S.frame / HZ).toFixed(1)}s / ${T.toFixed(1)}s · 帧 ${k}/${N - 1}`
+  $('rng').value = k
+  $('minFill').style.width = (S.frame / (N - 1) * 100) + '%'
+  $('minLbl').textContent = `${(S.frame / HZ).toFixed(1)}/${T.toFixed(1)}s`
+  $('statsLine').innerHTML = statTxt(ids[0]) + (ids[1] !== undefined ? '　' + statTxt(ids[1]) : '')
+  drawCurves(); drawSpark()
+}
+
+/* ============ 布局应用(热切换,不重载) ============ */
+const curvesPanel = $('curvesPanel')
+function applyVariant() {
+  document.body.className = `cmp-${S.cmp} panel-${S.panel} tl-${S.tl} tier-${S.tier}`
+  // 曲线面板挂载:split=右列;tabs/page=main 内整幅
+  if (S.panel === 'split') { $('curvesCol').appendChild(curvesPanel); curvesPanel.classList.add('on') }
+  else { $('main').appendChild(curvesPanel) }
+  const curvesShown =
+    S.panel === 'split' ? true :
+    S.panel === 'tabs' ? S.tab === 'curves' :
+    S.page === 'curves'
+  curvesPanel.classList.toggle('on', curvesShown)
+  curvesPanel.classList.toggle('page-mode', S.panel === 'page')
+  $('repCol').classList.toggle('hidden', curvesShown && S.panel !== 'split')
+  if (curvesShown && S.panel !== 'split' && S.panel !== 'tabs') setPlaying(false)  // 两页语义=离开回放上下文
+  for (const [seg, key] of [['segCmp', 'cmp'], ['segPanel', 'panel'], ['segTl', 'tl'], ['segTier', 'tier']])
+    for (const b of $(seg).querySelectorAll('button')) b.classList.toggle('on', b.dataset.v === S[key])
+  for (const b of $('tabrow').querySelectorAll('button')) b.classList.toggle('on', b.dataset.tab === S.tab)
+  for (const b of $('navTabs').querySelectorAll('button')) b.classList.toggle('on', b.dataset.page === S.page)
+  for (const b of $('tierChips').querySelectorAll('button')) b.classList.toggle('on', b.dataset.t === S.tier)
+  syncCkpt()
+  const q = new URLSearchParams(); q.set('cmp', S.cmp); q.set('panel', S.panel); q.set('tl', S.tl); q.set('tier', S.tier)
+  history.replaceState(null, '', '?' + q)
+  resize(); requestAnimationFrame(drawCurves)
+  log(`变体:对比=${S.cmp} 分栏=${S.panel} 时间轴=${S.tl} 呈现=${S.tier}`)
+}
+$('segCmp').onclick = e => { if (e.target.dataset.v) { S.cmp = e.target.dataset.v; applyVariant() } }
+$('segPanel').onclick = e => { if (e.target.dataset.v) { S.panel = e.target.dataset.v; S.tab = 'replay'; S.page = 'replay'; applyVariant() } }
+$('segTl').onclick = e => { if (e.target.dataset.v) { S.tl = e.target.dataset.v; applyVariant() } }
+$('segTier').onclick = e => { if (e.target.dataset.v) { S.tier = e.target.dataset.v; applyVariant() } }
+$('tierChips').onclick = e => { if (e.target.dataset.t) { S.tier = e.target.dataset.t; applyVariant() } }
+$('tabrow').onclick = e => { if (e.target.dataset.tab) { S.tab = e.target.dataset.tab; applyVariant() } }
+$('navTabs').onclick = e => { if (e.target.dataset.page) { S.page = e.target.dataset.page; applyVariant() } }
+// 底栏=原型器具,给每个轴挂 react 问题提示
+$('segCmp').title = 'Q2:多 ckpt 对比,并排 vs 切换,哪个对「看得见的学习曲线」更直觉?'
+$('segPanel').title = 'Q4:曲线监控与回放的分栏关系:同页 tabs / 常驻分栏 / 两页?'
+$('segTl').title = 'Q1:时间轴/播放控制形态(拖动/倍速/进度显示)?'
+$('segTier').title = 'Q3:兜底呈现三档够不够,还是等票92 关节动画一步到位?'
+
+/* ============ 播放器事件 ============ */
+$('btnPlay').onclick = () => { setPlaying(!S.playing); if (S.playing && S.frame >= N - 1) seek(0) }
+$('spdWrap').onclick = e => { if (e.target.dataset.s) setSpeed(+e.target.dataset.s) }
+$('btnStepB').onclick = () => { setPlaying(false); seek(S.frame - 1, '(步进)') }
+$('btnStepF').onclick = () => { setPlaying(false); seek(S.frame + 1, '(步进)') }
+$('rng').oninput = e => seek(+e.target.value, '(拖动)')
+$('btnMinSpd').onclick = () => setSpeed(S.speed > 1 ? 1 : 4)
+{ // 极简刷条:点击/拖动 seek;主 ckpt 跌倒旗标
+  const bar = $('minBar')
+  let dn = false
+  const toF = e => { const r = bar.getBoundingClientRect(); return (e.clientX - r.left) / r.width * (N - 1) }
+  bar.addEventListener('pointerdown', e => { dn = true; bar.setPointerCapture(e.pointerId); seek(toF(e), '(刷条)') })
+  bar.addEventListener('pointermove', e => { if (dn) seek(toF(e)) })
+  addEventListener('pointerup', () => { dn = false })
+}
+function rebuildFlags() {
+  for (const f of $('minBar').querySelectorAll('.flag')) f.remove()
+  for (const [fs] of R[S.main].falls) {
+    const d = document.createElement('div'); d.className = 'flag'
+    d.style.left = (fs / (N - 1) * 100) + '%'; $('minBar').appendChild(d)
+  }
+}
+// 键盘:空格播放暂停,←→ ±2s(range 聚焦时让原生行为)
+addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'BUTTON') return
+  if (e.code === 'Space') { e.preventDefault(); setPlaying(!S.playing) }
+  if (e.key === 'ArrowLeft') { setPlaying(false); seek(S.frame - 2 * HZ, '(←)') }
+  if (e.key === 'ArrowRight') { setPlaying(false); seek(S.frame + 2 * HZ, '(→)') }
+})
+
+/* ============ 主循环 ============ */
+{ const q = new URLSearchParams(location.search)
+  for (const k of ['cmp', 'panel', 'tl', 'tier']) if (q.get(k)) S[k] = q.get(k) }
+applyVariant()
+rebuildFlags()
+syncCkpt()
+let last = performance.now(), hudTs = 0
+function frame(now) {
+  requestAnimationFrame(frame)
+  const dt = Math.min((now - last) / 1000, 0.05); last = now
+  if (S.playing) {
+    S.frame += dt * HZ * S.speed
+    if (S.frame >= N - 1) { S.frame = N - 1; setPlaying(false); log('播放到末帧,已停(12s 整段)') }
+  }
+  for (const i of winDogIds()) poseDog(i, S.frame)
+  renderStage()
+  if (now - hudTs > 100) { hudTs = now; hud() }
+}
+resize(); requestAnimationFrame(frame)
+log(`假数据就绪 · 8 ckpt × ${N} 帧 @${HZ}Hz · 航线 ${ROUTE_LEN}m`)
+window.__p86 = { S, R, DOGS, CAMS, N, poseDog, winDogIds }   // 排查探针(票84 惯例),生产实现票不留
+</script>
+</body>
+</html>

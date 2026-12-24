@@ -1,0 +1,133 @@
+{
+  "name": "电力巡检",
+  "current": true,
+  "summary": {
+    "scene_packs": 2,
+    "regulations": 34,
+    "fault_modes": 8,
+    "device_models": 2,
+    "coverage": ["变电站", "输电线路走廊", "配电房"]
+  },
+  "capability_matrix": {
+    "note": "被验证对象 × 品类：无人机走作业工程链（M2a / M2b / M3 / M4F + YOLO），机器狗走策略训练链（M4）。已覆盖 = 平台可用；roadmap = 已排期未实现。",
+    "rows": [
+      {
+        "object": "航线",
+        "dog": { "status": "roadmap", "note": "票117 狗进 3D 场景与航点跟随" },
+        "drone": { "status": "已覆盖", "note": "M2a 优化 / M2b 避障 / M3 环飞" }
+      },
+      {
+        "object": "场景",
+        "dog": { "status": "roadmap", "note": "票117 L0 场景几何" },
+        "drone": { "status": "已覆盖", "note": "场景管理 / Real2Sim / 场景导入" }
+      },
+      {
+        "object": "故障响应",
+        "dog": { "status": "roadmap", "note": "故障/安全注入（roadmap）" },
+        "drone": { "status": "已覆盖", "note": "M4F GPS/电机失效注入" }
+      },
+      {
+        "object": "检出模型",
+        "dog": { "status": "roadmap", "note": "票118 雷达扫描与建图" },
+        "drone": { "status": "已覆盖", "note": "YOLO 缺陷分割 + 检出回 3D" }
+      },
+      {
+        "object": "策略",
+        "dog": { "status": "已覆盖", "note": "M4 PPO / velocity 速度跟踪" },
+        "drone": { "status": "roadmap", "note": "作业链以航线/规划为主，策略化飞行未排期" }
+      }
+    ]
+  },
+  "scene_packs": [
+    {
+      "name": "输电线路走廊（程序化）",
+      "scene_asset": "电力走廊（程序化）",
+      "training": "M2a 航线优化 / M2b 避障强化 / M4F 故障注入"
+    },
+    {
+      "name": "变电站室内（Replica）",
+      "scene_asset": "Replica office_0",
+      "training": "M3 Real2Sim 室内环飞"
+    }
+  ],
+  "fault_modes": [
+    {
+      "name": "GPS 信号丢失（无人机）",
+      "scene": "输电线路走廊",
+      "template": "故障应急训练",
+      "task_kind": "m4f",
+      "task_params": { "case": "gps" },
+      "coverage": "已覆盖",
+      "evidence": ".scratch/evidence/m4f_gps"
+    },
+    {
+      "name": "电机失效（无人机）",
+      "scene": "输电线路走廊",
+      "template": "故障应急训练",
+      "task_kind": "m4f",
+      "task_params": { "case": "motor" },
+      "coverage": "已覆盖",
+      "evidence": ".scratch/evidence/m4f_motor"
+    },
+    {
+      "name": "磁力计失效（无人机）",
+      "scene": "输电线路走廊",
+      "template": "故障应急训练",
+      "task_kind": "m4f",
+      "task_params": { "case": "mag" },
+      "coverage": "已覆盖",
+      "evidence": ".scratch/evidence/m4f_ext_mag"
+    },
+    {
+      "name": "气压计失效（无人机）",
+      "scene": "输电线路走廊",
+      "template": "故障应急训练",
+      "task_kind": "m4f",
+      "task_params": { "case": "baro" },
+      "coverage": "已覆盖",
+      "evidence": ".scratch/evidence/m4f_ext_baro"
+    },
+    {
+      "name": "遥控链路丢失（无人机）",
+      "scene": "输电线路走廊",
+      "template": "故障应急训练",
+      "task_kind": "m4f",
+      "task_params": { "case": "rc_loss" },
+      "coverage": "已覆盖",
+      "evidence": ".scratch/evidence/m4f_ext_rc_loss"
+    },
+    {
+      "name": "低电量返航（无人机）",
+      "scene": "输电线路走廊",
+      "template": "故障应急训练",
+      "task_kind": "m4f",
+      "task_params": { "case": "battery_rtl" },
+      "coverage": "已覆盖",
+      "evidence": ".scratch/evidence/m4f_ext_battery_rtl"
+    },
+    {
+      "name": "走廊避障通过率低（无人机）",
+      "scene": "输电线路走廊",
+      "template": "避障能力强化（ego-planner 基底）",
+      "task_kind": "m2b",
+      "task_params": { "duration_s": 240 },
+      "coverage": "已覆盖",
+      "evidence": ".scratch/evidence/m2b_loop"
+    },
+    {
+      "name": "台阶打滑（机器狗）",
+      "scene": "非结构化地形",
+      "template": "地形通过性优化",
+      "task_kind": "m4",
+      "task_params": { "steps": 400000 },
+      "coverage": "roadmap",
+      "evidence": ".scratch/evidence/m4_dog_v1"
+    }
+  ],
+  "regulations_note": "规程文档库为示意数据（design-spec 规范标注）；故障模式→训练用例为真实接线，可直接发起对应链路任务。",
+  "regulations": [
+    { "title": "架空输电线路无人机巡检作业规程（示意）", "status": "示意数据" },
+    { "title": "变电站室内巡检安全距离规范（示意）", "status": "示意数据" },
+    { "title": "配电房四足机器人作业指引（示意）", "status": "示意数据" }
+  ]
+}

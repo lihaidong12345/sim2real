@@ -1,0 +1,13 @@
+{
+  "steps": 4000000,
+  "seed": 0,
+  "workers": 8,
+  "wall_time_s": 1186.4,
+  "final": [
+    1187.653439283371,
+    15190,
+    "success",
+    1.0,
+    "stairs"
+  ]
+}

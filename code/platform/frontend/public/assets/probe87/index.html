@@ -1,0 +1,1182 @@
+<!DOCTYPE html>
+<!-- 票87 原型(throwaway):航线编辑器「拍摄点(route viewpoint)」编辑交互形态 react 台(假数据,不落盘/不入 flight_plan)。
+     四问四轴+一附加轴,URL ?place=&orient=&trig=&link= 底栏热切换(不重载):
+       place=interp|free   Q1 放置:沿航线插值取点 vs 自由位姿(拖离航线)
+       orient=pick|manual  Q2 朝向:视线指向目标点(拾取) vs 手动旋转
+       trig=1|2|3          Q3 触发语义首版支持集:仅到点即拍 / +悬停拍 / 三种全开(到点即拍/悬停拍/定时)
+       link=follow|flag|stay 附加观察:拖动/删除航点时自由拍摄点的表现(吸附跟随/标失效/原地不动;插值点恒跟随)
+     Q4(拍摄点是否入航线文件)由右侧「航线文件预览」实时演示 # PHOTO 注释行格式提案(与 # SCENE 同款,v1 解析器忽略注释行=旧版回读兼容)。
+     迷你编辑器=RouteEditorView 口径减配:2D 俯视 SVG(点加/拖航点)+3D 舞台(拖拍摄点/Shift 调高/拾取目标/手动转锥),
+     舞台=probe82/86 惯例:Sky+ACES+草地台+雾 '#e9ebe8';目标物=程序化砖塔(替 Kannonzaki 结构,廉价原型不载真景)。
+     试飞预演=程序化沿线飞行,演示三种触发语义(到点即拍 1 帧/悬停拍停 Ns 连拍/定时全程连拍),倍速 1x/4x。 -->
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>票87 原型 · 拍摄点编辑形态台</title>
+<style>
+  :root { --ink:#0f172a; --panel:#0b1220; --line:#233047; --ok:#2bd97b; --warn:#f5b73d; --bad:#ff5d5d; --cyan:#39c6f4; --txt:#e8eef7; --sub:#9fb0c8; --pp:#c084fc; }
+  * { box-sizing:border-box }
+  html,body { margin:0; height:100%; overflow:hidden; font:13px/1.45 "Segoe UI",system-ui,sans-serif; background:#111a2c; color:var(--txt) }
+  button { font:inherit; cursor:pointer }
+  input,select { font:inherit }
+  /* ---------- 假平台壳(同 probe86) ---------- */
+  #chrome { height:100%; display:grid; grid-template-rows:42px 1fr; grid-template-columns:56px 1fr }
+  #chrome header { grid-column:1/3; background:var(--panel); border-bottom:1px solid var(--line); display:flex; align-items:center; gap:12px; padding:0 14px }
+  #chrome header .crumb { color:var(--sub) }
+  #chrome header .proto { margin-left:auto; color:var(--warn); border:1px solid var(--warn); border-radius:10px; padding:1px 8px; font-size:11px }
+  #chrome nav { background:var(--panel); border-right:1px solid var(--line); display:flex; flex-direction:column; align-items:center; padding-top:10px; gap:14px; color:#5b6b84; font-size:17px }
+  #chrome main { padding:10px; padding-bottom:58px; overflow:hidden; min-width:0; min-height:0 }  /* 底栏悬在下缘,内容让位防遮 2D 图 */
+  #main { height:100%; display:grid; grid-template-columns:minmax(0,1fr) 400px; gap:10px }
+  /* ---------- 左:画布列(3D 舞台 + 2D 俯视) ---------- */
+  #cvCol { display:flex; flex-direction:column; gap:8px; min-height:0; min-width:0 }
+  .cpanel { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:8px 10px; display:flex; flex-direction:column; min-height:0 }
+  .ctitle { display:flex; justify-content:space-between; align-items:center; gap:8px; font-size:12px; color:var(--sub); margin-bottom:6px }
+  .ctitle b { color:var(--txt); font-weight:600 }
+  #stageWrap { position:relative; flex:1.5; min-height:0; border:1px solid var(--line); border-radius:6px; overflow:hidden; background:#000 }
+  #stageWrap canvas { display:block; position:absolute; inset:0 }
+  #hint { position:absolute; bottom:8px; left:50%; transform:translateX(-50%); z-index:5; font-size:11px; font-family:Consolas,monospace; color:#7e8ea6; pointer-events:none; white-space:nowrap; background:rgba(6,12,24,.55); border-radius:10px; padding:2px 10px }
+  #hint .k { display:inline-block; border:1px solid rgba(140,170,210,.5); border-radius:4px; padding:0 5px; margin:0 2px; font-size:10px }
+  #modeTag { position:absolute; top:8px; left:10px; z-index:5; font-family:Consolas,monospace; font-size:11px; color:var(--sub); background:rgba(6,12,24,.72); border:1px solid var(--line); border-radius:10px; padding:2px 10px; pointer-events:none; white-space:nowrap }
+  body.picking #modeTag { color:var(--warn); border-color:var(--warn) }
+  #mapWrap { flex:1; min-height:130px; display:flex }
+  #routeSvg { display:block; width:100%; height:100%; background:#101116; border:1px solid var(--line); border-radius:6px; touch-action:none }
+  /* ---------- 工具行 ---------- */
+  #toolRow { display:flex; align-items:center; gap:8px; flex-wrap:wrap }
+  #toolRow .lab { color:var(--sub); font-size:12px }
+  #toolRow input { background:rgba(6,12,24,.6); border:1px solid var(--line); color:var(--txt); border-radius:6px; padding:3px 8px; width:150px }
+  .tbtn { border:1px solid var(--line); background:rgba(6,12,24,.6); color:var(--txt); border-radius:8px; padding:3px 12px; font-size:12px }
+  .tbtn:hover { border-color:#3d9e8e }
+  .tbtn.pri { border-color:#2f5fe0; background:#2f5fe0; color:#fff }
+  .tbtn.danger { color:var(--bad); border-color:rgba(255,93,93,.5) }
+  .tbtn.on { background:#2f5fe0; border-color:#2f5fe0; color:#fff }
+  #flyMult { display:flex; border:1px solid var(--line); border-radius:8px; overflow:hidden }
+  #flyMult button { border:none; background:none; color:var(--sub); padding:3px 9px; font-size:12px }
+  #flyMult button.on { background:#2f5fe0; color:#fff }
+  #logLine { font-family:Consolas,monospace; font-size:11px; color:#6f8098; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; flex:1 }
+  /* ---------- 右:属性面板 ---------- */
+  #side { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px 12px; overflow-y:auto; min-height:0 }
+  .sec { margin-bottom:12px; padding-bottom:10px; border-bottom:1px solid rgba(35,48,71,.6) }
+  .sec:last-child { border-bottom:none; margin-bottom:0 }
+  .sec h3 { margin:0 0 7px; font-size:11px; font-family:Consolas,monospace; text-transform:uppercase; letter-spacing:1px; color:var(--sub); font-weight:600 }
+  .stat { display:flex; gap:12px; flex-wrap:wrap; font-size:12px; color:var(--sub) }
+  .stat b { color:var(--txt) }
+  .plist { display:flex; flex-direction:column; gap:3px }
+  .prow { display:flex; align-items:center; gap:8px; border:1px solid var(--line); border-radius:8px; padding:3px 9px; font-size:12px; cursor:pointer; background:rgba(6,12,24,.4) }
+  .prow.on { border-color:var(--pp); background:rgba(192,132,252,.08) }
+  .prow .dot { width:9px; height:9px; border-radius:50%; background:var(--pp) }
+  .prow.invalid { border-color:rgba(255,93,93,.6) } .prow.invalid .dot { background:var(--bad) }
+  .prow .meta { color:var(--sub); margin-left:auto; font-size:11px }
+  .empty { color:#5b6b84; font-size:12px; padding:4px 2px }
+  .frow { display:flex; align-items:center; gap:8px; margin:5px 0; font-size:12px }
+  .frow label { color:var(--sub); width:92px; flex:none }
+  .frow input[type=number] { background:rgba(6,12,24,.6); border:1px solid var(--line); color:var(--txt); border-radius:6px; padding:2px 7px; width:86px }
+  .frow input[type=range] { flex:1; accent-color:#8b5cf6 }
+  .frow .val { font-family:Consolas,monospace; color:var(--txt); min-width:56px; text-align:right }
+  .seg3 { display:flex; border:1px solid var(--line); border-radius:8px; overflow:hidden; flex-wrap:wrap }
+  .seg3 button { border:none; background:none; color:var(--sub); padding:3px 10px; font-size:12px }
+  .seg3 button.on { background:#7c3aed; color:#fff }
+  .seg3 button:disabled { opacity:.35; cursor:not-allowed }
+  .note { font-size:11px; color:#6f8098; line-height:1.55 }
+  .badge { display:inline-block; border:1px solid var(--bad); color:var(--bad); border-radius:9px; padding:0 8px; font-size:11px; margin-left:6px }
+  #filePre { background:#0d1526; border:1px solid var(--line); border-radius:6px; padding:8px 10px; font:11px/1.6 Consolas,monospace; color:#a8b6cc; white-space:pre; overflow-x:auto; max-height:220px; overflow-y:auto }
+  #filePre .ph { color:#d8b4fe; background:rgba(124,58,237,.14); display:inline-block; width:100% }
+  #filePre .cm { color:#4d5f7a }
+  /* ---------- 原型切换底栏(非被评物,probe86 同款) ---------- */
+  #bar { position:fixed; left:50%; bottom:10px; transform:translateX(-50%); z-index:50; display:flex; align-items:center; gap:8px; background:#f2f6ff; color:var(--ink); border-radius:999px; padding:6px 12px; box-shadow:0 4px 18px rgba(0,0,0,.5); font-size:12px; white-space:nowrap }
+  #bar .seg2 { display:flex; border:1px solid #b9c6dd; border-radius:999px; overflow:hidden }
+  #bar .seg2 button { border:none; background:none; padding:3px 10px }
+  #bar .seg2 button.on { background:#2f5fe0; color:#fff }
+  #bar .t { color:#5a6b88 }
+</style>
+<script type="importmap">
+  { "imports": { "three": "./three.module.js", "three/addons/": "./examples/jsm/" } }
+</script>
+</head>
+<body class="place-interp orient-pick trig-3 link-flag">
+<div id="chrome">
+  <header><b>具身智能仿真平台</b><span class="crumb">航线编辑器 · route-photo-demo(假数据 · 不落盘 · 不入 flight_plan)</span>
+    <span class="proto">PROTOTYPE 票87</span></header>
+  <nav><span title="场景">.Scene</span><span title="任务">.Task</span><span title="设备">.Dev</span><span title="证据">.Log</span></nav>
+  <main>
+    <div id="main">
+      <div id="cvCol">
+        <div id="toolRow">
+          <span class="lab">航线</span><input value="route-photo-demo" readonly title="原型假数据,不可改">
+          <button class="tbtn pri" id="btnAddPhoto" title="添加一个拍摄点(放置形态随底部「放置」轴)">＋ 拍摄点</button>
+          <button class="tbtn" id="btnFly" title="程序化沿线试飞,演示三种触发语义(快门闪灯+计数)">▶ 试飞预演</button>
+          <span id="flyMult"><button data-m="1" class="on">1x</button><button data-m="4">4x</button></span>
+          <button class="tbtn" id="btnReset" title="恢复演示航线与预置拍摄点(不影响底部轴)">重置演示</button>
+          <span id="logLine">—</span>
+        </div>
+        <div class="cpanel" style="flex:1.5">
+          <div class="ctitle"><span><b>3D 预演舞台</b> · kannonzaki(程序化替身) · 拍摄点=紫 · 视场锥=绿 到点即拍 / 黄 悬停拍 / 青 定时</span></div>
+          <div id="stageWrap">
+            <div id="modeTag">放置:沿航线插值 · 朝向:拾取目标</div>
+            <div id="hint"></div>
+          </div>
+        </div>
+        <div class="cpanel" style="flex:1">
+          <div class="ctitle"><span><b>俯视编辑平面</b> (ENU 米 · x→东 y→北 · 原点=起飞) · 点击加航点 / 拖拽移动 / 拖紫点=移动拍摄点 · 滚轮缩放 · 右键拖平移</span>
+            <span style="display:flex;gap:6px">
+              <button class="tbtn" data-act="map-reset" title="缩放/平移复位" style="padding:1px 10px;font-size:11px">1:1</button>
+              <button class="tbtn" data-act="add-wp" style="padding:1px 10px;font-size:11px">末尾添加</button>
+              <button class="tbtn danger" data-act="del-wp" style="padding:1px 10px;font-size:11px">删除选中航点</button>
+            </span></div>
+          <div id="mapWrap"><svg id="routeSvg" xmlns="http://www.w3.org/2000/svg"></svg></div>
+        </div>
+      </div>
+      <div id="side">
+        <div class="sec"><h3>场景与统计</h3><div class="stat" id="statLine">—</div>
+          <div class="note" style="margin-top:5px">预置叙事:巡检航线掠过砖塔南立面,P1 沿线插值(到点即拍)、P2 自由悬停位(悬停拍 4s)——对齐票90 缺陷检测「逐拍摄点拍照」用法。</div></div>
+        <div class="sec"><h3>拍摄点列表</h3><div class="plist" id="pList"></div></div>
+        <div class="sec" id="pProps"></div>
+        <div class="sec" id="wProps"></div>
+        <div class="sec"><h3>航线文件预览(.waypoints)</h3>
+          <div id="filePre"></div>
+          <div class="note" style="margin-top:6px"><b style="color:var(--txt)">Q4</b>:拍摄点是否入航线文件?图示提案=与 <span class="mono"># SCENE</span> 同款 <span class="mono"># PHOTO</span> 注释行(v1 解析器忽略全部注释行 → 旧版编辑器回读兼容,拍摄点被忽略不报错;新版回读重建)。若不入,则另存 sidecar 文件(格式另定)。</div></div>
+      </div>
+    </div>
+  </main>
+</div>
+<div id="bar">
+  <span class="t">放置</span>
+  <span class="seg2" id="segPlace"><button data-v="interp">沿航线插值</button><button data-v="free">自由位姿</button></span>
+  <span class="t">朝向</span>
+  <span class="seg2" id="segOrient"><button data-v="pick">拾取目标点</button><button data-v="manual">手动旋转</button></span>
+  <span class="t">触发集</span>
+  <span class="seg2" id="segTrig"><button data-v="1">仅到点即拍</button><button data-v="2">到点+悬停</button><button data-v="3">三种全开</button></span>
+  <span class="t">航点联动</span>
+  <span class="seg2" id="segLink"><button data-v="follow">吸附跟随</button><button data-v="flag">标失效</button><button data-v="stay">原地不动</button></span>
+</div>
+<script type="module">
+import * as THREE from 'three'
+import { Sky } from './examples/jsm/objects/Sky.js'
+
+/* ============ 常量/工具 ============ */
+const $ = id => document.getElementById(id)
+const log = m => { $('logLine').textContent = m }
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
+const f1 = v => (Math.round(v * 10) / 10).toFixed(1)
+const MAX_WP = 50
+const TRIG_NAME = { arrive: '到点即拍', hover: '悬停拍', timer: '定时连拍·全程' }
+const TRIG_BADGE = { arrive: '拍', hover: '悬', timer: '连' }
+const TRIG_COLOR = { arrive: 0x4ade80, hover: 0xf5b73d, timer: 0x39c6f4 }
+const FLAG_DIST = 25          // link=flag:自由点离航线水平距离 >25m 判失效
+const FLY_SPEED = 8           // 预演巡航速度(m/s,与航线 SPEED_DEFAULT 同口径)
+const HOVER_SHOT_DT = 0.5     // 悬停拍连拍间隔(仿真秒)
+/* ENU(编辑器口径 x=东 y=北 z=离地)→ three 世界 (x, z, -y) */
+const toWorld = p => new THREE.Vector3(p.x, p.z, -p.y)
+
+/* ============ 状态 ============ */
+const S = {
+  place: 'interp', orient: 'pick', trig: '3', link: 'flag',
+  selP: -1, selW: -1, picking: false,
+}
+const TAKEOFF_ALT = 10
+let wps = []            // {x,y,z,hold} ENU
+let photos = []         // {id, t|null, pos|null, aim, trig, param, invalid, shots, _tacc}
+let photoSeq = 0
+const fly = { on: false, s: 0, prev: 0, hold: 0, holdPt: null, half: 0, photos: 0, mult: 1, done: false }
+
+/* ============ 航线折线(含起飞段)+弧长参数化 ============ */
+let poly = [], cum = [0], total = 0
+function rebuildPoly() {
+  poly = [{ x: 0, y: 0, z: TAKEOFF_ALT }, ...wps]
+  cum = [0]
+  for (let i = 1; i < poly.length; i++)
+    cum[i] = cum[i - 1] + Math.hypot(poly[i].x - poly[i - 1].x, poly[i].y - poly[i - 1].y, poly[i].z - poly[i - 1].z)
+  total = cum[cum.length - 1] ?? 0
+}
+function pointAtS(s) {
+  if (total < 1e-6) return { p: { ...poly[0] }, dir: { x: 1, y: 0 } }
+  s = clamp(s, 0, total)
+  let i = 1; while (i < cum.length - 1 && cum[i] < s) i++
+  const a = poly[i - 1], b = poly[i], L = cum[i] - cum[i - 1] || 1e-6
+  const u = (s - cum[i - 1]) / L
+  const p = { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u, z: a.z + (b.z - a.z) * u }
+  const dl = Math.hypot(b.x - a.x, b.y - a.y) || 1e-6
+  return { p, dir: { x: (b.x - a.x) / dl, y: (b.y - a.y) / dl } }
+}
+const pointAtT = t => pointAtS(t * total)
+/** 水平面最近投影(放置插值/悬停 s/失效判据共用):返回 {t, d, p} */
+function projectT(x, y) {
+  let best = { t: 0, d: 1e9, p: poly[0] }
+  for (let i = 1; i < poly.length; i++) {
+    const a = poly[i - 1], b = poly[i]
+    const ab2 = (b.x - a.x) ** 2 + (b.y - a.y) ** 2
+    const u = ab2 < 1e-9 ? 0 : clamp(((x - a.x) * (b.x - a.x) + (y - a.y) * (b.y - a.y)) / ab2, 0, 1)
+    const px = a.x + (b.x - a.x) * u, py = a.y + (b.y - a.y) * u
+    const d = Math.hypot(x - px, y - py)
+    if (d < best.d) best = { t: (cum[i - 1] + u * (cum[i] - cum[i - 1])) / (total || 1), d, p: { x: px, y: py } }
+  }
+  return best
+}
+/** 拍摄点世界位(ENU):插值点由 t 即时推出(恒跟随航线),自由点用落位 */
+function photoPos(pt) { return pt.t != null ? pointAtT(pt.t).p : pt.pos }
+/** 朝向单位向量(世界系):目标点=视线指向;手动=罗盘方位 yaw(0=北,顺时针)+俯仰 pitch(负=下俯) */
+function aimDir(pt, pos) {
+  if (pt.aim.kind === 'target') {
+    const d = toWorld(pt.aim).sub(toWorld(pos))
+    return d.lengthSq() < 1e-6 ? new THREE.Vector3(0, 0, -1) : d.normalize()
+  }
+  const cy = Math.cos(THREE.MathUtils.degToRad(pt.aim.pitch)), y = THREE.MathUtils.degToRad(pt.aim.yaw)
+  return new THREE.Vector3(Math.sin(y) * cy, Math.sin(THREE.MathUtils.degToRad(pt.aim.pitch)), -Math.cos(y) * cy).normalize()
+}
+/** 手动角度 ← 目标点(轴切换/拾取后的换算) */
+function anglesFromTarget(pt, pos) {
+  const d = toWorld(pt.aim).sub(toWorld(pos))
+  const yaw = THREE.MathUtils.radToDeg(Math.atan2(d.x, -d.z))
+  const pitch = THREE.MathUtils.radToDeg(Math.asin(clamp(d.clone().normalize().y, -1, 1)))
+  return { kind: 'angles', yaw: Math.round((yaw + 360) % 360 * 10) / 10, pitch: Math.round(pitch * 10) / 10 }
+}
+function targetFromAngles(pt, pos) {
+  const d = aimDir(pt, pos).multiplyScalar(35)
+  const e = toWorld(pos).add(d)
+  return { kind: 'target', x: e.x, y: -e.z, z: e.y }
+}
+
+/* ============ 联动/失效(票87 附加轴语义) ============ */
+function applyLink() {
+  for (const pt of photos) {
+    if (pt.t != null) { pt.invalid = wps.length < 1; continue }   // 插值点恒跟随(由 t 即时推出)
+    if (!wps.length) { pt.invalid = true; continue }
+    if (S.link === 'follow') { const pr = projectT(pt.pos.x, pt.pos.y); pt.pos.x = pr.p.x; pt.pos.y = pr.p.y; pt.invalid = false }
+    else if (S.link === 'flag') pt.invalid = projectT(pt.pos.x, pt.pos.y).d > FLAG_DIST
+    else pt.invalid = false                                       // stay:静默漂移,不标(react 观察点)
+  }
+}
+/* 轴切换时拍摄点形态换算:插值↔自由 / 拾取↔手动 */
+function convertPhotosPlace(to) {
+  for (const pt of photos) {
+    if (to === 'free' && pt.t != null) { pt.pos = { ...photoPos(pt) }; pt.t = null }
+    if (to === 'interp' && pt.t == null) { pt.t = projectT(pt.pos.x, pt.pos.y).t; pt.pos = null; pt.invalid = false }
+  }
+}
+function convertPhotosOrient(to) {
+  for (const pt of photos) {
+    const pos = photoPos(pt)
+    if (to === 'manual' && pt.aim.kind === 'target') pt.aim = anglesFromTarget(pt, pos)
+    if (to === 'pick' && pt.aim.kind === 'angles') pt.aim = targetFromAngles(pt, pos)
+  }
+}
+const trigAllowed = () => (S.trig === '1' ? ['arrive'] : S.trig === '2' ? ['arrive', 'hover'] : ['arrive', 'hover', 'timer'])
+
+/* ============ 演示数据 ============ */
+function presetRoute() {
+  wps = [
+    { x: -38, y: 6, z: 11, hold: 0 },
+    { x: -6, y: -4, z: 9, hold: 0 },
+    { x: 26, y: -4, z: 9, hold: 0 },
+    { x: 54, y: 8, z: 13, hold: 0 },
+  ]
+  photoSeq = 0
+  photos = [
+    { id: ++photoSeq, t: 0.42, pos: null, aim: { kind: 'target', x: 10, y: -16, z: 8 }, trig: 'arrive', param: 0, invalid: false, shots: 0, _tacc: 0 },
+    { id: ++photoSeq, t: null, pos: { x: 4, y: -10, z: 13 }, aim: { kind: 'target', x: 10, y: -16, z: 14 }, trig: 'hover', param: 4, invalid: false, shots: 0, _tacc: 0 },
+  ]
+}
+function addPhoto() {
+  if (wps.length < 1) { log('先加航点再放拍摄点'); return }
+  const base = photoPos(photos[photos.length - 1] ?? { t: 0.5, pos: { x: 0, y: 0, z: TAKEOFF_ALT } })
+  const pt = { id: ++photoSeq, t: null, pos: null, trig: trigAllowed()[0], param: 3, invalid: false, shots: 0, _tacc: 0,
+    aim: { kind: 'target', x: 10, y: -16, z: 8 } }
+  if (S.place === 'interp') { pt.t = clamp((photos.filter(p => p.t != null).at(-1)?.t ?? 0) + 0.18, 0.05, 0.95) }
+  else pt.pos = { x: base.x + 6, y: base.y - 6, z: base.z + 2 }
+  pt.aim = S.orient === 'manual' ? anglesFromTarget(pt, photoPos(pt)) : { kind: 'target', x: 10, y: -16, z: 8 }
+  photos.push(pt)
+  S.selP = photos.length - 1
+  structural()
+  log(`添加拍摄点 P${pt.id}(${S.place === 'interp' ? 'T=' + pt.t.toFixed(2) : '自由位姿'})`)
+}
+function delPhoto(i) {
+  const pt = photos[i]; if (!pt) return
+  photos.splice(i, 1)
+  if (S.selP === i) S.selP = -1
+  structural()
+  log(`删除拍摄点 P${pt.id}`)
+}
+
+/* ============ 航线文件序列化(Q4:# PHOTO 注释行格式提案,# SCENE 同款) ============ */
+function serializeFile() {
+  const L = ['# 平台航线编辑器 · route-photo-demo', '# SCENE kannonzaki(遗址 · 演示替身)', 'ORIGIN 30.0 114.0 50.0',
+    `TAKEOFF_ALT ${TAKEOFF_ALT}`, 'SPEED_DEFAULT 8']
+  for (const w of wps) L.push(`WP ${f1(w.x)} ${f1(w.y)} ${f1(w.z)} ${w.hold}`)
+  for (const pt of photos) {
+    const pos = photoPos(pt)
+    const where = pt.t != null ? `T ${pt.t.toFixed(3)}` : `FREE ${f1(pos.x)} ${f1(pos.y)} ${f1(pos.z)}`
+    const aim = pt.aim.kind === 'target'
+      ? `TGT ${f1(pt.aim.x)} ${f1(pt.aim.y)} ${f1(pt.aim.z)}`
+      : `YAW ${f1(pt.aim.yaw)} PITCH ${f1(pt.aim.pitch)}`
+    L.push(`# PHOTO ${pt.id} ${where} ${aim} TRIG ${pt.trig}${pt.trig !== 'arrive' && pt.param ? ` P ${pt.param}` : ''}${pt.invalid ? '   ; 失效' : ''}`)
+  }
+  return L.join('\n')
+}
+
+/* ============ 3D 舞台(probe82/86 惯例:Sky+ACES+草地台+雾) ============ */
+const vp = $('stageWrap')
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true })
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
+renderer.toneMapping = THREE.ACESFilmicToneMapping
+renderer.toneMappingExposure = 1.05
+renderer.domElement.id = 'glcv'
+vp.appendChild(renderer.domElement)
+const scene = new THREE.Scene()
+const sunDir = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - 52), THREE.MathUtils.degToRad(168))
+{
+  const sky = new Sky(); sky.scale.setScalar(1800); scene.add(sky)
+  const u = sky.material.uniforms
+  u.turbidity.value = 6; u.rayleigh.value = 2.6; u.mieCoefficient.value = 0.004; u.mieDirectionalG.value = 0.8
+  u.sunPosition.value.copy(sunDir)
+  const horizon = '#e9ebe8'
+  scene.background = new THREE.Color(horizon)
+  scene.fog = new THREE.Fog(horizon, 180, 900)
+  const cv = document.createElement('canvas'); cv.width = cv.height = 256
+  const ctx = cv.getContext('2d'); ctx.fillStyle = '#8d8a83'; ctx.fillRect(0, 0, 256, 256)
+  for (let i = 0; i < 9000; i++) {
+    const g = Math.random() * 46 - 20
+    ctx.fillStyle = `rgb(${141 + g},${138 + g},${131 + g})`
+    ctx.fillRect(Math.random() * 256, Math.random() * 256, 2, 2)
+  }
+  const tex = new THREE.CanvasTexture(cv)
+  tex.wrapS = tex.wrapT = THREE.MirroredRepeatWrapping; tex.repeat.set(96, 96)
+  tex.colorSpace = THREE.SRGBColorSpace
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(1200, 1200), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95 }))
+  ground.rotation.x = -Math.PI / 2; ground.name = 'ground'; scene.add(ground)
+  const grid = new THREE.GridHelper(1200, 150, '#8a8f96', '#82878e')
+  grid.material.opacity = 0.35; grid.material.transparent = true; scene.add(grid)
+}
+scene.add(new THREE.HemisphereLight(0xcfe0ff, 0x8a7a5a, 0.9))
+const sun = new THREE.DirectionalLight(0xfff2dc, 2.0); sun.position.copy(sunDir).multiplyScalar(500); scene.add(sun)
+const fill = new THREE.DirectionalLight(0xdfe8ff, 0.85); fill.position.set(-160, 220, -260); scene.add(fill)  // 补光:砖塔背光面不糊成黑剪影
+
+/* 目标物:程序化砖塔+附房(替 Kannonzaki 结构;拍摄点拾取/瞄准对象) */
+const towerMeshes = []
+{
+  const mk = (x, z, w, h, d, c) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ color: c, roughness: 0.9 }))
+    m.position.set(x, h / 2, z); m.name = 'tower'; scene.add(m); towerMeshes.push(m); return m
+  }
+  mk(10, 16, 7, 16, 7, 0x9a6a52)          // 主塔(ENU 10,-16 → 世界 z=+16)
+  mk(16.5, 12, 4.5, 6, 5, 0x8d8a83)       // 附房
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(8, 0.6, 8), new THREE.MeshStandardMaterial({ color: 0x5a5f45 }))
+  roof.position.set(10, 16.3, 16); roof.name = 'tower'; scene.add(roof); towerMeshes.push(roof)
+}
+
+/* —— 航线叠加(wp-overlay:航线线+航点球+编号牌+垂线,编辑器同款) —— */
+const WP_COLOR = '#e0b04a', WP_COLOR_ACTIVE = '#4dbfaa'
+let wpGroup = null, routeLine = null
+const wpMeshes = []
+function disposeGroup(g) {
+  g.traverse(o => {
+    const m = o
+    m.geometry?.dispose?.()
+    const mat = m.material
+    if (mat) { mat.map?.dispose?.(); mat.dispose?.() }
+  })
+}
+function makeDiscSprite(text, ringColor, txtColor) {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 64
+  const c = cv.getContext('2d')
+  c.beginPath(); c.arc(32, 32, 26, 0, 7); c.fillStyle = 'rgba(17,19,26,0.8)'; c.fill()
+  c.lineWidth = 3.5; c.strokeStyle = ringColor; c.stroke()
+  c.fillStyle = txtColor; c.font = 'bold 26px Consolas,monospace'; c.textAlign = 'center'; c.textBaseline = 'middle'
+  c.fillText(text, 32, 34)
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), depthTest: false, sizeAttenuation: false }))
+  sp.scale.set(0.062, 0.062, 1)
+  return sp
+}
+function rebuildWpOverlay() {
+  if (wpGroup) { scene.remove(wpGroup); disposeGroup(wpGroup) }
+  wpGroup = new THREE.Group(); wpGroup.name = 'wp-overlay'
+  wpMeshes.length = 0
+  if (poly.length >= 2) {
+    routeLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints(poly.map(toWorld)),
+      new THREE.LineBasicMaterial({ color: '#3d9e8e' }))
+    wpGroup.add(routeLine)
+  } else routeLine = null
+  const span = Math.max(12, ...wps.map(w => Math.hypot(w.x, w.y)))
+  const ringR = Math.min(4.5, Math.max(1.8, span * 0.02))
+  const spawnRing = new THREE.Mesh(new THREE.TorusGeometry(ringR, ringR * 0.11, 8, 28), new THREE.MeshBasicMaterial({ color: WP_COLOR }))
+  spawnRing.rotation.x = Math.PI / 2; spawnRing.position.set(0, TAKEOFF_ALT + 0.3, 0); wpGroup.add(spawnRing)
+  const lbl0 = makeDiscSprite('0', '#e0b04a', '#f2f2f2'); lbl0.position.set(0, TAKEOFF_ALT + 4.5, 0); wpGroup.add(lbl0)
+  wps.forEach((w, i) => {
+    const pos = toWorld(w)
+    const dot = new THREE.Mesh(new THREE.SphereGeometry(1.5, 12, 12), new THREE.MeshBasicMaterial({ color: i === S.selW ? WP_COLOR_ACTIVE : WP_COLOR }))
+    dot.position.copy(pos); dot.userData = { kind: 'wp', idx: i }
+    wpGroup.add(dot); wpMeshes.push(dot)
+    const drop = new THREE.Line(new THREE.BufferGeometry().setFromPoints([pos.clone().setY(0.1), pos]),
+      new THREE.LineDashedMaterial({ color: i === S.selW ? WP_COLOR_ACTIVE : WP_COLOR, dashSize: 1.6, gapSize: 1.2, transparent: true, opacity: 0.5, depthTest: false, fog: false }))
+    drop.computeLineDistances(); drop.renderOrder = 6; wpGroup.add(drop)
+    const lb = makeDiscSprite(String(i + 1), i === S.selW ? '#4dbfaa' : '#e0b04a', '#f2f2f2')
+    lb.position.copy(pos).add(new THREE.Vector3(0, 3.4, 0)); wpGroup.add(lb)
+  })
+  scene.add(wpGroup)
+}
+
+/* —— 拍摄点叠加(photo-overlay:锚球+视场锥+编号盘+垂线+手动箭头) —— */
+const CONE_LEN = 7, CONE_R = 3.4
+const coneGeo = new THREE.ConeGeometry(CONE_R, CONE_LEN, 4, 1, true)
+coneGeo.translate(0, -CONE_LEN / 2, 0)   // 锥顶→原点,开口 -y
+coneGeo.rotateX(Math.PI)                  // 开口 +y
+coneGeo.rotateY(Math.PI / 4)              // 方底对轴
+const arrowGeo = new THREE.ConeGeometry(0.55, 1.6, 10)
+arrowGeo.translate(0, -0.8, 0); arrowGeo.rotateX(Math.PI)   // 锥顶朝 +y 前向
+let photoGroup = null
+const photoObjs = []   // {g, anchor, hit, cone, coneEdge, arrow, aim, drop, disc, discState}
+function rebuildPhotoOverlay() {
+  if (photoGroup) { scene.remove(photoGroup); disposeGroup(photoGroup) }
+  photoGroup = new THREE.Group(); photoGroup.name = 'photo-overlay'
+  photoObjs.length = 0
+  photos.forEach((pt, i) => {
+    const g = new THREE.Group(); g.name = 'photo-' + pt.id
+    const anchor = new THREE.Mesh(new THREE.SphereGeometry(0.55, 12, 12), new THREE.MeshBasicMaterial({ color: 0xc084fc }))
+    g.add(anchor)
+    const hit = new THREE.Mesh(new THREE.SphereGeometry(2.8, 8, 8),
+      new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, colorWrite: false }))
+    hit.userData = { kind: 'photo', idx: i }
+    g.add(hit)
+    const cone = new THREE.Mesh(coneGeo, new THREE.MeshBasicMaterial({ color: TRIG_COLOR[pt.trig], transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false }))
+    cone.userData = { kind: 'cone', idx: i }
+    const coneEdge = new THREE.LineSegments(new THREE.EdgesGeometry(coneGeo, 25), new THREE.LineBasicMaterial({ color: TRIG_COLOR[pt.trig], transparent: true, opacity: 0.4 }))
+    cone.add(coneEdge)
+    const aim = new THREE.Group(); aim.add(cone); g.add(aim)
+    const arrow = new THREE.Group()
+    const am = new THREE.Mesh(arrowGeo, new THREE.MeshBasicMaterial({ color: 0xf5b73d }))
+    am.position.y = CONE_LEN * 0.62; arrow.add(am)
+    const shaft = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, CONE_LEN * 0.62, 0)]),
+      new THREE.LineBasicMaterial({ color: 0xf5b73d }))
+    arrow.add(shaft); aim.add(arrow)
+    const disc = makeDiscSprite('P' + pt.id, '#ffffff', '#f2f2f2'); disc.position.set(0, 2.2, 0); g.add(disc)
+    const drop = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0.1, 0), new THREE.Vector3()]),
+      new THREE.LineDashedMaterial({ color: 0xc084fc, dashSize: 1.6, gapSize: 1.2, transparent: true, opacity: 0.55, depthTest: false, fog: false }))
+    drop.computeLineDistances(); drop.renderOrder = 6; g.add(drop)
+    photoGroup.add(g)
+    photoObjs.push({ g, anchor, hit, cone, coneEdge, arrow, aim, drop, disc, discState: '' })
+    hit.userData.idx = i
+  })
+  scene.add(photoGroup)
+}
+const Y_UP = new THREE.Vector3(0, 1, 0)
+function posePhoto(i) {
+  const pt = photos[i], o = photoObjs[i]
+  if (!o) return
+  const pos = photoPos(pt)
+  o.g.position.copy(toWorld(pos))
+  const sel = i === S.selP
+  o.anchor.material.color.setHex(pt.invalid ? 0xff5d5d : sel ? 0x4dbfaa : 0xc084fc)
+  o.anchor.scale.setScalar(sel ? 1.5 : 1)
+  const d = o.g.position.distanceTo(cam.position)
+  o.anchor.scale.multiplyScalar(clamp(d / 120, 0.5, 2.2))
+  const dir = aimDir(pt, pos)
+  o.aim.quaternion.setFromUnitVectors(Y_UP, dir)
+  const c = pt.invalid ? 0x777777 : TRIG_COLOR[pt.trig]
+  o.cone.material.color.setHex(c)
+  o.coneEdge.material.color.setHex(c)
+  o.arrow.visible = S.orient === 'manual' && sel
+  const st = `${pt.invalid}|${pt.trig}|${sel}`
+  if (st !== o.discState) {
+    o.discState = st
+    o.disc.material.map.dispose()
+    const nn = makeDiscSprite('P' + pt.id, pt.invalid ? '#ff5d5d' : '#ffffff', pt.invalid ? '#ff5d5d' : '#f2f2f2')
+    o.disc.material.map = nn.material.map
+    o.disc.material.needsUpdate = true
+  }
+  const wp0 = toWorld(pos)
+  o.drop.geometry.setFromPoints([new THREE.Vector3(0, 0.1 - wp0.y, 0), new THREE.Vector3()])  // drop 是 g 的子节点,局部坐标
+  o.drop.computeLineDistances()
+}
+
+/* —— 预演机体(小四旋翼)+快门闪光池 —— */
+const drone = new THREE.Group()
+{
+  const body = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.3, 0.7), new THREE.MeshStandardMaterial({ color: 0x2f5fe0, roughness: 0.5 }))
+  drone.add(body)
+  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.4, 8), new THREE.MeshStandardMaterial({ color: 0x2bd97b }))
+  nose.rotation.x = Math.PI / 2; nose.position.z = 0.5; drone.add(nose)
+  for (const [rx, rz] of [[0.55, 0.45], [-0.55, 0.45], [0.55, -0.45], [-0.55, -0.45]]) {
+    const rot = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.05, 10), new THREE.MeshStandardMaterial({ color: 0x1c2536 }))
+    rot.position.set(rx, 0.2, rz); drone.add(rot)
+  }
+  drone.visible = false; scene.add(drone)
+}
+const flashes = []
+for (let i = 0; i < 10; i++) {
+  const f = new THREE.Mesh(new THREE.SphereGeometry(0.7, 10, 10), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0 }))
+  f.visible = false; scene.add(f); flashes.push({ m: f, life: 0 })
+}
+function fireFlash(p) {
+  const f = flashes.find(f => f.life <= 0) ?? flashes[0]
+  f.life = 0.35; f.m.visible = true; f.m.position.copy(p)
+}
+function stepFlashes(dt) {
+  for (const f of flashes) {
+    if (f.life <= 0) continue
+    f.life -= dt
+    const k = Math.max(0, f.life / 0.35)
+    f.m.material.opacity = k * 0.9
+    f.m.scale.setScalar(1 + (1 - k) * 1.6)
+    if (f.life <= 0) f.m.visible = false
+  }
+}
+
+/* ============ 相机(自定义环绕,probe86 同款) ============ */
+const cam = new THREE.PerspectiveCamera(50, 1, 0.1, 2500)
+const orbit = { az: 2.36, el: 0.42, dist: 95, tgt: new THREE.Vector3(8, 8, 4) }
+function updateCam() {
+  const ce = Math.cos(orbit.el)
+  cam.position.set(
+    orbit.tgt.x + orbit.dist * ce * Math.sin(orbit.az),
+    Math.max(2, orbit.tgt.y + orbit.dist * Math.sin(orbit.el)),
+    orbit.tgt.z + orbit.dist * ce * Math.cos(orbit.az))
+  cam.lookAt(orbit.tgt)
+}
+function resize() { renderer.setSize(vp.clientWidth || 800, vp.clientHeight || 400) }
+new ResizeObserver(resize).observe(vp); addEventListener('resize', resize)
+
+/* ============ 3D 交互:环绕/拾取/拖拍摄点(水平|Shift 竖直)/手动转锥 ============ */
+const raycaster = new THREE.Raycaster()
+const ndc = new THREE.Vector2()
+const dragPlane = new THREE.Plane()
+const planeHit = new THREE.Vector3()
+let ptr = null   // {mode, x, y, moved, idx, vertical}
+function setNdc(e) {
+  const r = renderer.domElement.getBoundingClientRect()
+  ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1)
+}
+function photoIdxFromHits(hits) {
+  for (const h of hits) {
+    let o = h.object
+    while (o && !o.userData?.kind) o = o.parent
+    if (o?.userData?.kind === 'photo') return o.userData.idx
+  }
+  return -1
+}
+function updateDragPlane(vertical, posW) {
+  if (vertical) {
+    const n = new THREE.Vector3(); cam.getWorldDirection(n); n.y = 0
+    if (n.lengthSq() < 1e-6) n.set(0, 0, 1)
+    n.normalize(); dragPlane.set(n, -n.dot(posW))
+  } else dragPlane.set(new THREE.Vector3(0, 1, 0), -posW.y)
+}
+renderer.domElement.addEventListener('pointerdown', e => {
+  setNdc(e)
+  raycaster.setFromCamera(ndc, cam)
+  const hits = raycaster.intersectObjects([...(photoGroup?.children ?? []), ...wpMeshes, ...towerMeshes, ...scene.children.filter(o => o.name === 'ground')], true)
+  const pi = photoIdxFromHits(hits)
+  if (pi >= 0) {
+    S.selP = pi; S.selW = -1; S.picking = false
+    const pt = photos[pi]
+    ptr = { mode: 'dragPhoto', x: e.clientX, y: e.clientY, moved: 0, idx: pi, vertical: e.shiftKey }
+    updateDragPlane(e.shiftKey, toWorld(photoPos(pt)))
+    renderer.domElement.setPointerCapture(e.pointerId)
+    syncSel()
+    return
+  }
+  const coneHit = hits.find(h => h.object.userData?.kind === 'cone')
+  if (coneHit && S.orient === 'manual') {
+    S.selP = coneHit.object.userData.idx; S.selW = -1
+    ptr = { mode: 'yaw', x: e.clientX, y: e.clientY, moved: 0, idx: S.selP }
+    updateDragPlane(false, toWorld(photoPos(photos[S.selP])))
+    renderer.domElement.setPointerCapture(e.pointerId)
+    syncSel()
+    return
+  }
+  const wpHit = hits.find(h => h.object.userData?.kind === 'wp')
+  if (wpHit) {
+    S.selW = wpHit.object.userData.idx; S.selP = -1; S.picking = false
+    ptr = { mode: 'maybeWp', x: e.clientX, y: e.clientY, moved: 0 }
+    syncSel()
+    return
+  }
+  ptr = { mode: S.picking ? 'pick' : 'orbit', x: e.clientX, y: e.clientY, moved: 0 }
+  if (!S.picking) renderer.domElement.setPointerCapture(e.pointerId)
+})
+renderer.domElement.addEventListener('pointermove', e => {
+  if (!ptr) return
+  setNdc(e)   // 拖拽射线必须逐事件更新(首版漏了这行,3D 拖拽全程用按下瞬间的射线=纹丝不动)
+  const dx = e.clientX - ptr.x, dy = e.clientY - ptr.y
+  ptr.moved += Math.abs(dx) + Math.abs(dy)
+  ptr.x = e.clientX; ptr.y = e.clientY
+  if (ptr.mode === 'orbit' || ptr.mode === 'maybeWp' || (ptr.mode === 'pick' && !S.picking)) {
+    if (ptr.mode !== 'maybeWp') { orbit.az -= dx * 0.006; orbit.el = clamp(orbit.el + dy * 0.005, 0.05, 1.4) }
+    return
+  }
+  const pt = photos[ptr.idx]
+  if (!pt) return
+  raycaster.setFromCamera(ndc, cam)
+  if (ptr.mode === 'dragPhoto') {
+    updateDragPlane(e.shiftKey, toWorld(photoPos(pt)))
+    if (!raycaster.ray.intersectPlane(dragPlane, planeHit)) return
+    const ex = planeHit.x, ey = -planeHit.z
+    if (pt.t != null) pt.t = projectT(ex, ey).t
+    else if (e.shiftKey) pt.pos.z = Math.max(1, Math.round(planeHit.y * 10) / 10)
+    else { pt.pos.x = Math.round(ex * 10) / 10; pt.pos.y = Math.round(ey * 10) / 10 }
+    svgDirty = true; propsDirty = true
+  } else if (ptr.mode === 'yaw') {
+    updateDragPlane(false, toWorld(photoPos(pt)))
+    if (!raycaster.ray.intersectPlane(dragPlane, planeHit)) return
+    const dxw = planeHit.x - photoPos(pt).x, dzw = planeHit.z - (-photoPos(pt).y)
+    if (pt.aim.kind !== 'angles') pt.aim = anglesFromTarget(pt, photoPos(pt))
+    pt.aim.yaw = Math.round((THREE.MathUtils.radToDeg(Math.atan2(dxw, -dzw)) + 360) % 360 * 10) / 10
+    propsDirty = true
+  }
+})
+addEventListener('pointerup', e => {
+  if (!ptr) return
+  const click = ptr.moved < 5
+  if (click && ptr.mode === 'pick' && S.picking && S.selP >= 0) {
+    // 拾取目标:点场景(塔/地/任意实体面)→ 视线指向该点
+    setNdc(e)
+    raycaster.setFromCamera(ndc, cam)
+    const hits = raycaster.intersectObjects([...towerMeshes, ...scene.children.filter(o => o.name === 'ground')], false)
+    if (hits.length) {
+      const hp = hits[0].point
+      const pt = photos[S.selP]
+      pt.aim = { kind: 'target', x: Math.round(hp.x * 10) / 10, y: Math.round(-hp.z * 10) / 10, z: Math.round(hp.y * 10) / 10 }
+      S.picking = false
+      log(`P${pt.id} 目标点 ← (${pt.aim.x}, ${pt.aim.y}, ${pt.aim.z})(ENU)`)
+      structural()
+    }
+  } else if (click && ptr.mode === 'orbit' && !S.picking) {
+    S.selP = -1; S.selW = -1; syncSel()
+  }
+  if (ptr.mode === 'dragPhoto' && !click) { applyLink(); fileDirty = listDirty = propsDirty = true }  // 自由点拖完即评失效(link=flag)
+  ptr = null
+})
+renderer.domElement.addEventListener('wheel', e => {
+  e.preventDefault()
+  orbit.dist = clamp(orbit.dist * (e.deltaY > 0 ? 1.1 : 1 / 1.1), 15, 500)
+}, { passive: false })
+addEventListener('keydown', e => {
+  if (e.key === 'Escape') {
+    if (S.picking) { S.picking = false; syncSel(); log('拾取已取消') }
+    else { S.selP = -1; S.selW = -1; syncSel() }
+  }
+})
+
+/* ============ 试飞预演(触发语义演示;自由机位=「出-拍-回」偏航段,react 修复①:
+   自由点到点机位拍摄,不再在航线投影位就地拍) ============ */
+let flyPath = [], flyCum = [0], flyTotal = 0, flyMarks = []   // marks:{i,s} — 到点即拍/悬停拍触发弧长(=机位)
+const dist3 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)
+function flyPointAtS(s) {
+  if (flyTotal < 1e-6 || !flyPath.length) return { p: poly[0] ?? { x: 0, y: 0, z: TAKEOFF_ALT }, dir: { x: 1, y: 0 } }
+  s = clamp(s, 0, flyTotal)
+  let i = 1; while (i < flyCum.length - 1 && flyCum[i] < s) i++
+  const a = flyPath[i - 1], b = flyPath[i], L = flyCum[i] - flyCum[i - 1] || 1e-9
+  const u = (s - flyCum[i - 1]) / L
+  const dl = Math.hypot(b.x - a.x, b.y - a.y) || 1e-9
+  return { p: { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u, z: a.z + (b.z - a.z) * u }, dir: { x: (b.x - a.x) / dl, y: (b.y - a.y) / dl } }
+}
+function rebuildFlyPath() {
+  const baseCum = [0]
+  for (let i = 1; i < poly.length; i++) baseCum.push(baseCum[i - 1] + dist3(poly[i - 1], poly[i]))
+  const baseTotal = baseCum[baseCum.length - 1] ?? 0
+  const dts = []   // 自由机位偏航事件(按航线弧长排序;timer=全程语义不前往,点仅是开关)
+  photos.forEach((pt, i) => {
+    if (pt.t == null && wps.length && pt.trig !== 'timer') {
+      const pr = projectT(pt.pos.x, pt.pos.y)
+      dts.push({ i, s: pr.t * baseTotal, pos: { ...pt.pos } })
+    }
+  })
+  dts.sort((a, b) => a.s - b.s)
+  flyPath = []; flyCum = []; flyMarks = []
+  const sMap = []   // {sb 航线弧长, sf 预演弧长}:插值点触发弧长映射(偏航段会拉长后续弧长)
+  const push = (p, sb) => {
+    const L = flyPath.length
+    flyCum.push(L ? flyCum[L - 1] + dist3(flyPath[L - 1], p) : 0)
+    flyPath.push(p)
+    if (sb != null) sMap.push({ sb, sf: flyCum[flyCum.length - 1] })
+  }
+  let acc = 0
+  const walkTo = target => {   // 沿主航线推进到航线弧长 target
+    if (target <= acc + 1e-9) return
+    for (let k = 1; k < poly.length; k++) {
+      if (baseCum[k] <= acc + 1e-9) continue
+      if (baseCum[k] >= target - 1e-9) {
+        const u = (target - baseCum[k - 1]) / ((baseCum[k] - baseCum[k - 1]) || 1e-9)
+        push({ x: poly[k - 1].x + (poly[k].x - poly[k - 1].x) * u, y: poly[k - 1].y + (poly[k].y - poly[k - 1].y) * u, z: poly[k - 1].z + (poly[k].z - poly[k - 1].z) * u }, target)
+        acc = target
+        return
+      }
+      push({ ...poly[k] }, baseCum[k]); acc = baseCum[k]
+    }
+  }
+  push({ ...poly[0] }, 0)
+  for (const d of dts) {
+    walkTo(d.s)
+    const exit = flyPath[flyPath.length - 1]
+    push({ ...d.pos })                                                       // 出→机位
+    flyMarks.push({ i: d.i, s: flyCum[flyCum.length - 1] })                  // 触发弧长=机位
+    push({ ...exit }, d.s)                                                   // 机位→回出口
+  }
+  walkTo(baseTotal)
+  if (!flyPath.length) push({ ...(poly[0] ?? { x: 0, y: 0, z: TAKEOFF_ALT }) }, 0)
+  flyTotal = flyCum[flyCum.length - 1] ?? 0
+  photos.forEach((pt, i) => {   // 插值点(机位在航线上):触发弧长=航线弧长经 sMap 线性插值
+    if (pt.t == null || pt.trig === 'timer') return
+    const sb = pt.t * baseTotal
+    let m = sMap[0]
+    for (let k = 1; k < sMap.length; k++) {
+      if (sMap[k].sb <= sb + 1e-9) { m = sMap[k]; continue }
+      // sb 落在 k-1 与 k 两记录点之间:线性插值(阶梯查找会把触发点吸到最近航点,react 补报实锤)
+      const a = sMap[k - 1]
+      const u = clamp((sb - a.sb) / ((sMap[k].sb - a.sb) || 1e-9), 0, 1)
+      m = { sb, sf: a.sf + (sMap[k].sf - a.sf) * u }
+      break
+    }
+    flyMarks.push({ i, s: m.sf })
+  })
+  flyMarks.sort((a, b) => a.s - b.s)
+}
+function flyShot(pt) {
+  pt.shots++; fly.photos++
+  pt.shotAtW = { x: drone.position.x, y: drone.position.y, z: drone.position.z }   // 快门时机体世界位(计数对质用)
+  fireFlash(drone.position)
+  log(`T+${(fly.s / FLY_SPEED).toFixed(1)}s · P${pt.id} ${TRIG_NAME[pt.trig]} → 快门 #${pt.shots}`)
+}
+function flyStart() {
+  fly.on = true; fly.done = false; fly.s = 0; fly.prev = 0; fly.hold = 0; fly.holdPt = null; fly.half = 0; fly.photos = 0
+  rebuildFlyPath()
+  for (const pt of photos) { pt.shots = 0; pt._tacc = 0; pt.shotAtW = null }
+  drone.visible = true
+  $('btnFly').textContent = '■ 停止预演'; $('btnFly').classList.add('on')
+  log(`试飞预演开始:航线 ≈${Math.round(total)}m · 预演全程 ≈${Math.round(flyTotal)}m(含自由机位偏航) · 巡航 ${FLY_SPEED}m/s × ${fly.mult}x`)
+}
+function flyStop(done) {
+  fly.on = false
+  $('btnFly').textContent = '▶ 试飞预演'; $('btnFly').classList.remove('on')
+  if (done) { fly.done = true; log(`预演完成:全程 ${Math.round(flyTotal)}m · 共拍 ${fly.photos} 帧(逐点计数见右栏)`) }
+  else { drone.visible = false; log('预演已停止') }
+}
+function flyStep(dt) {
+  if (fly.hold > 0) {
+    fly.hold -= dt * fly.mult; fly.half += dt * fly.mult
+    if (fly.half >= HOVER_SHOT_DT && fly.holdPt) { fly.half -= HOVER_SHOT_DT; flyShot(fly.holdPt) }
+    return
+  }
+  fly.prev = fly.s
+  fly.s += FLY_SPEED * fly.mult * dt
+  for (const m of flyMarks) {
+    if (fly.prev < m.s && m.s <= fly.s) {
+      const pt = photos[m.i]
+      if (!pt) continue
+      if (pt.trig === 'arrive') flyShot(pt)
+      else if (pt.trig === 'hover') { flyShot(pt); fly.hold = pt.param || 3; fly.holdPt = pt; fly.half = 0 }
+    }
+  }
+  for (const pt of photos) {
+    if (pt.trig !== 'timer') continue
+    pt._tacc += dt * fly.mult
+    if (pt._tacc >= (pt.param || 2)) { pt._tacc = 0; flyShot(pt) }
+  }
+  if (fly.s >= flyTotal) { fly.s = flyTotal; flyStop(true) }
+}
+
+/* ============ 2D 俯视 SVG(编辑器口径:点加/拖航点/拖拍摄点) ============ */
+const SVG_W = 760, SVG_H = 400   // viewBox 动态算(宽定,高随内容纵横比),MARGIN 概念并入世界留白 5%
+let svgDirty = true
+const svg = $('routeSvg')
+function svgBounds() {
+  const xs = [0, ...wps.map(w => w.x), ...photos.map(p => photoPos(p).x), 10 - 5, 10 + 8]
+  const ys = [0, ...wps.map(w => w.y), ...photos.map(p => photoPos(p).y), -16 - 6, -16 + 4]
+  return { minX: Math.min(...xs) - 12, maxX: Math.max(...xs) + 12, minY: Math.min(...ys) - 12, maxY: Math.max(...ys) + 12 }
+}
+let _b = null, _sc = 1, _vh = SVG_H, _offX = 0, _offY = 0
+let _fitSc = 1, _bw0 = 1, _bh0 = 1
+/* 2D 视图缩放/平移(react 修复③:俯视拖动比例尺过大——滚轮缩放 1~6x 光标锚点,右键拖平移,1:1 复位) */
+const mapView = { zoom: 1, panX: 0, panY: 0 }
+function applyMapView() {
+  _sc = _fitSc * mapView.zoom
+  _offX = (SVG_W - _bw0 * _sc) / 2 + mapView.panX
+  _offY = (_vh - _bh0 * _sc) / 2 + mapView.panY
+}
+function toSvg(x, y) { return [(x - _b.minX) * _sc + _offX, _vh - _offY - (y - _b.minY) * _sc] }
+function toWorldSvg(sx, sy) { return [_b.minX + (sx - _offX) / _sc, _b.minY + (_vh - _offY - sy) / _sc] }
+function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;') }
+function renderSvg() {
+  _b = svgBounds()
+  // viewBox 纵横比=容器(meet 零空带零变形),内容适配后居中:路线悬浮网格中央,编辑器同款观感
+  // (首跑实锤:svg 无 viewBox=1:1px 错标兼底部裁剪;二版把世界范围外扩到容器比=内容缩成一点,均废)
+  const asp = (svg.clientWidth || 900) / (svg.clientHeight || 260)
+  _vh = Math.round(SVG_W / asp)
+  const bw0 = _b.maxX - _b.minX, bh0 = _b.maxY - _b.minY
+  _bw0 = bw0; _bh0 = bh0
+  _fitSc = Math.min((SVG_W - 68) / bw0, (_vh - 52) / bh0)
+  applyMapView()
+  svg.setAttribute('viewBox', `0 0 ${SVG_W} ${_vh}`)
+  svg.setAttribute('preserveAspectRatio', 'xMidYMid meet')
+  const P = []
+  P.push(`<defs><pattern id="rgrid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M 40 0 L 0 0 0 40" fill="none" stroke="#1f2126" stroke-width="0.5"/></pattern></defs>`)
+  P.push(`<rect x="0" y="0" width="${SVG_W}" height="${_vh}" fill="url(#rgrid)" stroke="#2a2d33"/>`)
+  P.push(`<text x="14" y="20" fill="#5c6069" font-size="10" font-family="Consolas,monospace">比例尺 1 格 = ${(40 / _sc).toFixed(0)}m · 紫=拍摄点(楔=朝向) · 灰框=砖塔替身</text>`)
+  // 指北针(ENU 北=屏幕上方,编辑器同款)
+  P.push(`<g transform="translate(${SVG_W - 30},34)" style="pointer-events:none"><circle r="13" fill="rgba(17,18,20,0.72)" stroke="#5c6069"/><path d="M 0,-8.5 L 4.2,6.5 L 0,3.2 L -4.2,6.5 Z" fill="#e0b04a"/><text y="-16" fill="#e0b04a" font-size="10" font-family="Consolas,monospace" text-anchor="middle">N</text></g>`)
+  // 砖塔替身足印(ENU 10,-16)
+  { const [tx, ty] = toSvg(10, -16)
+    P.push(`<rect x="${tx - 3.5 * _sc}" y="${ty - 3.5 * _sc}" width="${7 * _sc}" height="${7 * _sc}" fill="rgba(154,106,82,0.25)" stroke="#7a6252" stroke-width="1" style="pointer-events:none"/><text x="${tx}" y="${ty + 3.5 * _sc + 11}" fill="#7a6252" font-size="9" font-family="Consolas,monospace" text-anchor="middle" style="pointer-events:none">塔(目标物)</text>`) }
+  { const [cx, cy] = toSvg(0, 0)
+    P.push(`<g transform="translate(${cx},${cy})" style="pointer-events:none"><circle r="4" fill="none" stroke="#e0b04a" stroke-width="1.4" stroke-dasharray="2 1.5"/><text x="6" y="4" fill="#e0b04a" font-size="9" font-family="Consolas,monospace">起飞</text></g>`) }
+  // 航线折线
+  const pts = [toSvg(0, 0), ...wps.map(w => toSvg(w.x, w.y))].map(p => p.map(v => v.toFixed(1)).join(',')).join(' ')
+  if (wps.length) P.push(`<polyline points="${pts}" fill="none" stroke="#3d9e8e" stroke-width="1.5" stroke-linejoin="round"/>`)
+  // 拾取目标 × 标记
+  photos.forEach((pt, i) => {
+    if (pt.aim.kind !== 'target') return
+    const [tx, ty] = toSvg(pt.aim.x, pt.aim.y)
+    P.push(`<g transform="translate(${tx},${ty})" style="pointer-events:none" opacity="0.85"><path d="M -4,-4 L 4,4 M -4,4 L 4,-4" stroke="${i === S.selP ? '#4dbfaa' : '#9fb0c8'}" stroke-width="1.4"/><text y="-7" fill="#9fb0c8" font-size="8" font-family="Consolas,monospace" text-anchor="middle">TGT P${pt.id}</text></g>`)
+  })
+  // 航点(可视圆+命中圆+编号,编辑器同款口径)
+  wps.forEach((w, i) => {
+    const [cx, cy] = toSvg(w.x, w.y)
+    const col = i === S.selW ? '#4dbfaa' : '#e0b04a'
+    P.push(`<circle cx="${cx}" cy="${cy}" r="${i === S.selW ? 6.5 : 5}" fill="${col}" stroke="#111214" stroke-width="1.4" style="pointer-events:none"/>`)
+    P.push(`<circle cx="${cx}" cy="${cy}" r="13" fill="transparent" style="cursor:pointer" data-kind="wp" data-i="${i}"/>`)
+    P.push(`<text x="${cx}" y="${cy - (i % 2 === 0 ? 11 : -18)}" fill="#e0b04a" font-size="10" font-family="Consolas,monospace" text-anchor="middle" style="pointer-events:none">${i + 1}</text>`)
+  })
+  // 拍摄点(紫盘+朝向楔+触发徽+编号;失效=红虚线)
+  photos.forEach((pt, i) => {
+    const pos = photoPos(pt)
+    const [cx, cy] = toSvg(pos.x, pos.y)
+    const col = pt.invalid ? '#ff5d5d' : i === S.selP ? '#4dbfaa' : '#c084fc'
+    let yaw = 90
+    if (pt.aim.kind === 'angles') yaw = pt.aim.yaw
+    else { const d = aimDir(pt, pos); yaw = (THREE.MathUtils.radToDeg(Math.atan2(d.x, -d.z)) + 360) % 360 }
+    const badge = pt.invalid ? '失效' : TRIG_BADGE[pt.trig]
+    P.push(`<g transform="translate(${cx},${cy})" style="pointer-events:none">
+      <g transform="rotate(${yaw.toFixed(1)})"><path d="M 0,-14 L 4.6,1 L -4.6,1 Z" fill="${col}" opacity="0.9"/></g>
+      <circle r="7" fill="${col}" stroke="#111214" stroke-width="1.4" ${pt.invalid ? 'stroke-dasharray="2.5 1.8"' : ''}/>
+      <text y="3.4" fill="#141518" font-size="9" font-weight="bold" font-family="Consolas,monospace" text-anchor="middle">${pt.id}</text>
+      <text y="19" fill="${col}" font-size="9" font-family="Consolas,monospace" text-anchor="middle">${badge}</text>
+    </g>`)
+    P.push(`<circle cx="${cx}" cy="${cy}" r="13" fill="transparent" style="cursor:pointer" data-kind="photo" data-i="${i}"/>`)
+  })
+  svg.innerHTML = P.join('')
+}
+/* 2D 交互:命中圆拖拽(航点/拍摄点)+空白点加航点 */
+let svgPtr = null
+svg.addEventListener('contextmenu', e => e.preventDefault())   // 右键留给平移
+svg.addEventListener('pointerdown', e => {
+  if (e.button === 2) {   // 右键拖=平移(缩放后拖动比例尺过大,react 修复③)
+    svgPtr = { kind: 'pan', lx: e.clientX, ly: e.clientY }
+    svg.setPointerCapture(e.pointerId)
+    return
+  }
+  const t = e.target.closest('[data-kind]')
+  const rect = svg.getBoundingClientRect()
+  const sx = (e.clientX - rect.left) / rect.width * SVG_W, sy = (e.clientY - rect.top) / rect.height * _vh
+  if (t) {
+    e.stopPropagation()
+    const i = +t.dataset.i
+    if (t.dataset.kind === 'wp') { S.selW = i; S.selP = -1; svgPtr = { kind: 'wp', i, sx, sy, moved: 0 } }
+    else { S.selP = i; S.selW = -1; svgPtr = { kind: 'photo', i, sx, sy, moved: 0 } }
+    svg.setPointerCapture(e.pointerId)
+    syncSel()
+    return
+  }
+  svgPtr = { kind: 'maybeAdd', sx, sy, moved: 0 }
+  svg.setPointerCapture(e.pointerId)
+})
+svg.addEventListener('pointermove', e => {
+  if (!svgPtr) return
+  if (svgPtr.kind === 'pan') {
+    const f = SVG_W / (svg.clientWidth || 900)
+    mapView.panX += (e.clientX - svgPtr.lx) * f
+    mapView.panY += (e.clientY - svgPtr.ly) * f
+    svgPtr.lx = e.clientX; svgPtr.ly = e.clientY
+    svgDirty = true
+    return
+  }
+  const rect = svg.getBoundingClientRect()
+  const sx = (e.clientX - rect.left) / rect.width * SVG_W, sy = (e.clientY - rect.top) / rect.height * _vh
+  svgPtr.moved += Math.abs(sx - svgPtr.sx) + Math.abs(sy - svgPtr.sy)
+  svgPtr.sx = sx; svgPtr.sy = sy
+  if (svgPtr.kind === 'wp') {
+    const [wx, wy] = toWorldSvg(sx, sy)
+    const w = wps[svgPtr.i]
+    if (w) { w.x = Math.round(wx * 10) / 10; w.y = Math.round(wy * 10) / 10; routeDirty = true }
+  } else if (svgPtr.kind === 'photo') {
+    const [wx, wy] = toWorldSvg(sx, sy)
+    const pt = photos[svgPtr.i]
+    if (pt) {
+      if (pt.t != null) pt.t = projectT(wx, wy).t
+      else { pt.pos.x = Math.round(wx * 10) / 10; pt.pos.y = Math.round(wy * 10) / 10 }
+      svgDirty = true; propsDirty = true
+    }
+  }
+})
+svg.addEventListener('wheel', e => {   // 光标锚点缩放:光标下的世界点留在原屏幕位
+  e.preventDefault()
+  const r = svg.getBoundingClientRect()
+  const sx = (e.clientX - r.left) / r.width * SVG_W, sy = (e.clientY - r.top) / r.height * _vh
+  const w = toWorldSvg(sx, sy)
+  mapView.zoom = clamp(mapView.zoom * (e.deltaY < 0 ? 1.18 : 1 / 1.18), 1, 6)
+  applyMapView()
+  mapView.panX = sx - (w[0] - _b.minX) * _sc - (SVG_W - _bw0 * _sc) / 2
+  mapView.panY = (_vh - sy) - (w[1] - _b.minY) * _sc - (_vh - _bh0 * _sc) / 2
+  svgDirty = true
+}, { passive: false })
+addEventListener('pointerup', () => {
+  if (!svgPtr) return
+  if (svgPtr.kind === 'maybeAdd' && svgPtr.moved < 4) {
+    if (wps.length >= MAX_WP) log(`已达 FSM 航点上限 ${MAX_WP}(waypoints_[50][3])`)
+    else {
+      const [wx, wy] = toWorldSvg(svgPtr.sx, svgPtr.sy)
+      const z = wps.at(-1)?.z ?? TAKEOFF_ALT
+      wps.push({ x: Math.round(wx * 10) / 10, y: Math.round(wy * 10) / 10, z, hold: 0 })
+      S.selW = wps.length - 1; S.selP = -1
+      routeDirty = true; log(`添加航点 WP-${wps.length}(${f1(wx)}, ${f1(wy)})`)
+    }
+  }
+  if (svgPtr.kind === 'wp' || svgPtr.kind === 'photo') { routeDirty = true; propsDirty = true; applyLink() }  // 拖完即评失效(自由点)
+  svgPtr = null
+})
+
+/* ============ 右侧面板 ============ */
+let propsDirty = true, fileDirty = true, listDirty = true
+function syncSel() {
+  propsDirty = listDirty = svgDirty = true
+  rebuildWpOverlay()
+  S.picking = S.picking && S.selP >= 0
+  document.body.classList.toggle('picking', S.picking)
+}
+function renderList() {
+  const el = $('pList')
+  if (!photos.length) { el.innerHTML = '<div class="empty">暂无拍摄点——工具行「＋ 拍摄点」添加</div>'; return }
+  el.innerHTML = photos.map((pt, i) => {
+    const pos = photoPos(pt)
+    const where = pt.t != null ? `T=${pt.t.toFixed(2)}` : `(${f1(pos.x)}, ${f1(pos.y)}, ${f1(pos.z)})`
+    return `<div class="prow ${i === S.selP ? 'on' : ''} ${pt.invalid ? 'invalid' : ''}" data-act="sel-photo" data-i="${i}">
+      <span class="dot"></span><b>P${pt.id}</b> ${TRIG_NAME[pt.trig]}${pt.param ? ` ${pt.param}s` : ''}
+      <span class="meta">${where} · ${pt.shots} 帧${pt.invalid ? ' · 失效' : ''}</span></div>`
+  }).join('')
+}
+function renderProps() {
+  const el = $('pProps'), wpEl = $('wProps')
+  const pt = photos[S.selP]
+  if (!pt) {
+    el.innerHTML = '<h3>拍摄点属性</h3><div class="empty">点击 2D 紫点 / 3D 锚球选中拍摄点</div>'
+  } else {
+    const pos = photoPos(pt)
+    const allowed = trigAllowed()
+    const placeTxt = pt.t != null
+      ? `T=${pt.t.toFixed(3)} · 弧长 ${Math.round(pt.t * total)}m · 高 ${f1(pos.z)}m(随航线)`
+      : `自由位姿 (${f1(pos.x)}, ${f1(pos.y)}, ${f1(pos.z)})`
+    const orientBlock = S.orient === 'pick'
+      ? `<div class="frow"><label>目标点(ENU)</label><span class="val" style="text-align:left">${pt.aim.kind === 'target' ? `${f1(pt.aim.x)}, ${f1(pt.aim.y)}, ${f1(pt.aim.z)}` : '(手动模式下转角度)'}</span></div>
+         <div class="frow"><button class="tbtn ${S.picking ? 'on' : ''}" data-act="pick-arm" style="flex:1">🎯 ${S.picking ? '点击 3D 场景设定目标(Esc 取消)' : '拾取目标点'}</button></div>`
+      : `<div class="frow"><label>方位 YAW°</label><input type="range" min="0" max="360" step="1" data-bind="yaw" value="${pt.aim.yaw ?? 0}"><span class="val">${f1(pt.aim.yaw ?? 0)}°</span></div>
+         <div class="frow"><label>俯仰 PITCH°</label><input type="range" min="-90" max="45" step="1" data-bind="pitch" value="${pt.aim.pitch ?? 0}"><span class="val">${f1(pt.aim.pitch ?? 0)}°</span></div>
+         <div class="note">也可在 3D 直接拖视场锥=转方位。</div>`
+    const paramRow = pt.trig === 'hover'
+      ? `<div class="frow"><label>悬停时长(s)</label><input type="number" min="1" max="30" step="1" data-bind="param" value="${pt.param || 3}"><span class="note">到点先拍 1 帧,悬停期间每 ${HOVER_SHOT_DT}s 再拍 → 共 ≈ ${1 + (pt.param || 0) * 2} 帧</span></div>`
+      : pt.trig === 'timer'
+        ? `<div class="frow"><label>连拍间隔(s)</label><input type="number" min="1" max="30" step="1" data-bind="param" value="${pt.param || 2}"><span class="note">全程定时连拍,与点位无关(点仅是开关)——航线中途也会拍,设计语义如此</span></div>`
+        : `<div class="note">机体到点(进入触发半径)拍 1 帧,无参数。</div>`
+    el.innerHTML = `<h3>拍摄点属性 · P${pt.id}${pt.invalid ? '<span class="badge">失效 · 拖回航线复位</span>' : ''}</h3>
+      <div class="frow"><label>放置</label><span class="val" style="text-align:left">${placeTxt}</span></div>
+      ${pt.t == null ? `<div class="frow"><label>位置(ENU)</label>
+        <input type="number" step="1" data-bind="px" value="${f1(pos.x)}" title="东"><input type="number" step="1" data-bind="py" value="${f1(pos.y)}" title="北"><input type="number" step="1" data-bind="pz" value="${f1(pos.z)}" title="高"></div>` : ''}
+      ${orientBlock}
+      <div class="frow"><label>触发语义</label><span class="seg3">${['arrive', 'hover', 'timer'].map(t =>
+        `<button data-act="trig" data-t="${t}" ${allowed.includes(t) ? '' : 'disabled'} class="${pt.trig === t ? 'on' : ''}">${TRIG_NAME[t]}</button>`).join('')}</span></div>
+      ${paramRow}
+      <div class="frow"><button class="tbtn danger" data-act="del-photo" style="flex:1">删除拍摄点</button></div>`
+  }
+  const w = wps[S.selW]
+  wpEl.innerHTML = !w
+    ? '<h3>航点属性</h3><div class="empty">点击 2D 圆点 / 3D 航点球选中航点(拖拽在左图)</div>'
+    : `<h3>航点属性 · WP-${S.selW + 1}</h3>
+      <div class="frow"><label>X 东(m)</label><input type="number" step="1" data-bind="wx" value="${f1(w.x)}"></div>
+      <div class="frow"><label>Y 北(m)</label><input type="number" step="1" data-bind="wy" value="${f1(w.y)}"></div>
+      <div class="frow"><label>Z 离地(m)</label><input type="number" step="1" data-bind="wz" value="${f1(w.z)}"></div>
+      <div class="frow"><label>悬停(s)</label><input type="number" min="0" step="1" data-bind="wh" value="${w.hold}"></div>
+      <div class="note">拖动/删除航点时,拍摄点按底部「航点联动」轴表现(插值点恒跟随)。</div>`
+}
+function renderFile() {
+  const txt = esc(serializeFile()).replace(/^(# PHOTO[^\n]*)/gm, '<span class="ph">$1</span>')
+  $('filePre').innerHTML = txt
+}
+function renderStats() {
+  const inv = photos.filter(p => p.invalid).length
+  $('statLine').innerHTML = `<span>航点 <b>${wps.length}</b>/${MAX_WP}</span><span>航线全长 ≈ <b>${Math.round(total)}</b> m(含起飞段)</span>
+    <span>拍摄点 <b>${photos.length}</b>${inv ? `(失效 <b style="color:var(--bad)">${inv}</b>)` : ''}</span><span>预演已拍 <b>${fly.photos}</b> 帧</span>`
+}
+
+/* ============ 面板事件(委托) ============ */
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-act]')
+  if (!b) return
+  const act = b.dataset.act, i = +b.dataset.i
+  if (act === 'sel-photo') { S.selP = i; S.selW = -1; syncSel() }
+  else if (act === 'map-reset') { mapView.zoom = 1; mapView.panX = 0; mapView.panY = 0; svgDirty = true }
+  else if (act === 'del-photo') delPhoto(Number.isInteger(i) ? i : S.selP)  // 无 data-i 时 i=NaN,?? 拦不住
+  else if (act === 'pick-arm') { S.picking = !S.picking; document.body.classList.toggle('picking', S.picking); propsDirty = true; if (S.picking) log('拾取模式:点击 3D 场景(塔/地)设定目标点') }
+  else if (act === 'trig') { const pt = photos[S.selP]; if (pt && trigAllowed().includes(b.dataset.t)) { pt.trig = b.dataset.t; if (pt.trig !== 'arrive' && !(pt.param > 0)) pt.param = pt.trig === 'hover' ? 4 : 2; pt._tacc = 0; structural() } }
+  else if (act === 'del-wp') {
+    if (S.selW < 0) { log('先选中要删除的航点'); return }
+    wps.splice(S.selW, 1); S.selW = -1
+    routeDirty = true; structural()
+    log('已删除航点(观察拍摄点联动表现)')
+  }
+  else if (act === 'add-wp') {
+    if (wps.length >= MAX_WP) { log(`已达 FSM 航点上限 ${MAX_WP}`); return }
+    const last = wps.at(-1)
+    wps.push({ x: (last?.x ?? 0) + 20, y: last?.y ?? 0, z: TAKEOFF_ALT, hold: 0 })
+    S.selW = wps.length - 1; S.selP = -1
+    routeDirty = true; structural()
+  }
+})
+document.addEventListener('input', e => {
+  const b = e.target.closest('[data-bind]')
+  if (!b) return
+  const pt = photos[S.selP], w = wps[S.selW]
+  const v = b.value
+  switch (b.dataset.bind) {
+    case 'px': if (pt?.t == null && pt) pt.pos.x = +v; break
+    case 'py': if (pt?.t == null && pt) pt.pos.y = +v; break
+    case 'pz': if (pt?.t == null && pt) pt.pos.z = +v; break
+    case 'yaw': if (pt?.aim.kind === 'angles') pt.aim.yaw = +v; break
+    case 'pitch': if (pt?.aim.kind === 'angles') pt.aim.pitch = +v; break
+    case 'param': if (pt) pt.param = +v; break
+    case 'wx': if (w) { w.x = +v; routeDirty = true } break
+    case 'wy': if (w) { w.y = +v; routeDirty = true } break
+    case 'wz': if (w) { w.z = +v; routeDirty = true } break
+    case 'wh': if (w) w.hold = +v; break
+  }
+  if (b.dataset.bind.startsWith('p') || b.dataset.bind === 'yaw' || b.dataset.bind === 'pitch') svgDirty = true
+  if (b.dataset.bind === 'yaw' || b.dataset.bind === 'pitch') {  // 滑杆旁读数即时跟手(不整段重绘,免打断拖动)
+    const val = b.parentElement.querySelector('.val')
+    if (val) val.textContent = f1(+v) + '°'
+  }
+  fileDirty = true
+})
+function structural() { rebuildPhotoOverlay(); syncSel(); fileDirty = listDirty = propsDirty = true }
+
+/* ============ 工具行事件 ============ */
+$('btnAddPhoto').onclick = addPhoto
+$('btnFly').onclick = () => { fly.on ? flyStop(false) : flyStart() }
+$('flyMult').onclick = e => {
+  if (!e.target.dataset.m) return
+  fly.mult = +e.target.dataset.m
+  for (const x of $('flyMult').querySelectorAll('button')) x.classList.toggle('on', x === e.target)
+  log(`预演倍速 ${fly.mult}x`)
+}
+$('btnReset').onclick = () => {
+  presetRoute()
+  flyStop(false); fly.photos = 0; fly.done = false
+  routeDirty = true; structural()
+  log('已重置演示航线与拍摄点')
+}
+
+/* ============ 底栏四轴(react 器具) ============ */
+function applyVariant() {
+  document.body.className = `place-${S.place} orient-${S.orient} trig-${S.trig} link-${S.link}`
+  document.body.classList.toggle('picking', S.picking && S.selP >= 0)
+  for (const [seg, key] of [['segPlace', 'place'], ['segOrient', 'orient'], ['segTrig', 'trig'], ['segLink', 'link']])
+    for (const b of $(seg).querySelectorAll('button')) b.classList.toggle('on', b.dataset.v === S[key])
+  $('modeTag').textContent = `放置:${S.place === 'interp' ? '沿航线插值' : '自由位姿'} · 朝向:${S.orient === 'pick' ? '拾取目标' : '手动旋转'} · 联动:${{ follow: '吸附跟随', flag: '标失效', stay: '原地不动' }[S.link]}`
+  $('hint').innerHTML = S.orient === 'pick'
+    ? `<span class="k">拖空白</span>环绕 <span class="k">滚轮</span>缩放 <span class="k">拖紫点</span>移动拍摄点 <span class="k">Shift+拖</span>调高 <span class="k">拾取</span>属性面板点「拾取目标」后点场景`
+    : `<span class="k">拖空白</span>环绕 <span class="k">滚轮</span>缩放 <span class="k">拖紫点</span>移动 <span class="k">Shift+拖</span>调高 <span class="k">拖锥</span>转方位 <span class="k">面板滑杆</span>俯仰`
+  const q = new URLSearchParams(); q.set('place', S.place); q.set('orient', S.orient); q.set('trig', S.trig); q.set('link', S.link)
+  history.replaceState(null, '', '?' + q)
+  fileDirty = propsDirty = listDirty = svgDirty = true
+}
+for (const [seg, key] of [['segPlace', 'place'], ['segOrient', 'orient'], ['segTrig', 'trig'], ['segLink', 'link']]) {
+  $(seg).onclick = e => {
+    const v = e.target.dataset.v
+    if (!v || S[key] === v) return
+    const old = S[key]
+    S[key] = v
+    if (key === 'place') { convertPhotosPlace(v); log(`放置轴 → ${v === 'interp' ? '沿航线插值' : '自由位姿'}(已有拍摄点已换算)`) }
+    if (key === 'orient') { convertPhotosOrient(v); log(`朝向轴 → ${v === 'pick' ? '拾取目标点' : '手动旋转'}(已有朝向已换算)`) }
+    if (key === 'trig') {
+      const al = trigAllowed()
+      for (const pt of photos) if (!al.includes(pt.trig)) { pt.trig = 'arrive'; log(`P${pt.id} 触发 ${TRIG_NAME[pt.trig]}(超出支持集,回落)`) }
+      log(`触发支持集 → ${v}`)
+    }
+    if (key === 'link') { applyLink(); log(`航点联动 → ${{ follow: '吸附跟随', flag: '标失效', stay: '原地不动' }[v]}(只作用于自由点)`) }
+    applyVariant(); structural()
+  }
+}
+// 底栏=原型器具,每轴挂 react 问题(票87 四问+附加观察)
+$('segPlace').title = 'Q1:放置——沿航线插值取点 vs 自由位姿(拖离航线),首版支持哪种(或都做)?'
+$('segOrient').title = 'Q2:朝向——视线指向目标点(拾取) vs 手动旋转,默认哪种?'
+$('segTrig').title = 'Q3:触发语义首版支持集——到点即拍/悬停拍/定时,三选一还是全部?(切到「三种全开」后可在属性面板逐点试三种语义)'
+$('segLink').title = '附加观察:拖动/删除航点时拍摄点的跟随/失效表现(插值点恒跟随;本轴只管自由点)——拖个航点/删个航点试试'
+
+/* ============ routeDirty 节流重建 ============ */
+let routeDirty = true
+function onRouteChanged() {
+  rebuildPoly()
+  applyLink()
+  rebuildWpOverlay()
+  svgDirty = fileDirty = listDirty = propsDirty = true
+}
+
+/* ============ 主循环 ============ */
+const q0 = new URLSearchParams(location.search)
+for (const k of ['place', 'orient', 'trig', 'link']) if (q0.get(k)) S[k] = q0.get(k)
+presetRoute()
+rebuildPoly()
+{ // URL 直入小支持集时预置点回落(与轴切换同规则)
+  const al = trigAllowed()
+  for (const pt of photos) if (!al.includes(pt.trig)) pt.trig = 'arrive'
+}
+rebuildWpOverlay()
+rebuildPhotoOverlay()
+applyVariant()
+let last = performance.now(), hudTs = 0, lastSvg = 0, lastRoute = 0
+function frame(now) {
+  requestAnimationFrame(frame)
+  const dt = Math.min((now - last) / 1000, 0.05); last = now
+  if (routeDirty && now - lastRoute > 80) { routeDirty = false; lastRoute = now; onRouteChanged() }
+  if (fly.on) flyStep(dt)
+  if (drone.visible) {
+    const { p, dir } = flyPointAtS(fly.s)
+    drone.position.copy(toWorld(p))
+    // ENU 航向 {x:东, y:北} → 世界 (x, 0, -y);机头朝局部 +z
+    drone.rotation.y = Math.atan2(dir.x, -dir.y)
+  }
+  stepFlashes(dt)
+  for (let i = 0; i < photos.length; i++) posePhoto(i)
+  renderStage()
+  if (svgDirty && now - lastSvg > 60) { svgDirty = false; lastSvg = now; renderSvg() }
+  if (now - hudTs > 150) {
+    hudTs = now
+    if (propsDirty) { propsDirty = false; renderProps() }
+    if (listDirty) { listDirty = false; renderList() }
+    if (fileDirty) { fileDirty = false; renderFile() }
+    renderStats()
+  }
+}
+function renderStage() {
+  const W = vp.clientWidth, H = vp.clientHeight
+  if (W < 2 || H < 2) return
+  renderer.setViewport(0, 0, W, H)
+  cam.aspect = W / H; cam.updateProjectionMatrix()
+  updateCam()
+  renderer.render(scene, cam)
+}
+resize()
+requestAnimationFrame(frame)
+log('假数据就绪 · 4 航点 + 2 预置拍摄点 · 底栏四轴热切换(Q1 放置/Q2 朝向/Q3 触发集/附加 联动)')
+window.__p87 = {
+  S, fly, cam, scene, renderer, mapView,
+  get wps() { return wps }, get photos() { return photos }, get total() { return total }, get flyTotal() { return flyTotal },
+  photoPos, pointAtT, projectT, serializeFile, aimDir,
+  ndcOf(i) { const v = toWorld(photoPos(photos[i])).clone().project(cam); return { x: +v.x.toFixed(3), y: +v.y.toFixed(3) } },
+  screenOf(i) {
+    const v = toWorld(photoPos(photos[i])).clone().project(cam)
+    const r = renderer.domElement.getBoundingClientRect()
+    return { x: r.left + (v.x + 1) / 2 * r.width, y: r.top + (1 - v.y) / 2 * r.height }
+  },
+  screenOfWorld(e, n, u) {
+    const v = new THREE.Vector3(e, u, -n).project(cam)
+    const r = renderer.domElement.getBoundingClientRect()
+    return { x: r.left + (v.x + 1) / 2 * r.width, y: r.top + (1 - v.y) / 2 * r.height, vis: Math.abs(v.x) < 1 && Math.abs(v.y) < 1 && v.z < 1 }
+  },
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,26 @@
+# 平台后端运行依赖（Python 3.11 独立 venv；版本为 2026-09 定稿，见票据 08/11）。
+# 这一份是容器镜像实际安装的全部（docker/backend.Dockerfile）。只有宿主形态用得到的依赖
+# 放在 requirements-host.txt，不要加回这里：ultralytics 会连带装入 torch 与 CUDA 库（约 5.5 GB），
+# 而容器编排面按设计不做 YOLO 推理。
+fastapi>=0.115,<1.0
+python-multipart>=0.0.9  # backflow multipart 上传（票 115.1）；FastAPI File/Form 路由的运行时依赖
+uvicorn[standard]>=0.30,<1.0
+sqlalchemy[asyncio]>=2.0,<2.1
+asyncpg>=0.29,<1.0
+alembic>=1.13,<2.0
+pydantic>=2.7,<3.0
+pydantic-settings>=2.3,<3.0
+psutil>=7.0  # 算力中心资源采样（M3′）；GPU 走 nvidia-smi 子进程
+httpx>=0.27  # GLM OpenAI 兼容 API 直连（M4′）+ 网关反代
+# 网格处理链（scene_reconstruct/scene_import；票据 20/21/24 实际依赖,venv 已装）
+numpy>=2.0
+scipy>=1.14  # cKDTree（fused 上色/航线净空/穿模检测）
+trimesh>=5.1  # 网格处理;碰撞 OBJ 必须带顶点法线(dartsim C 坑)
+coacd>=1.0  # CoACD 凸包分解(碰撞体,替换盒包络)
+fast-simplification>=0.2  # trimesh 减面后端(票据 24 replica 直连;trimesh 5.x 减面不迁移顶点色,平台侧 NN 迁移)
+rtree>=1.3  # trimesh 射线求交(票据 24 落地出生点求落面)
+networkx>=3.0  # trimesh convex_hull 法线修复依赖(票据 24 结构壳)
+# 数据回流（票 115；票 101 拍板：7z 用 py7zr，ulog 用 pyulog，rar/USD/HDF5 不引依赖）
+py7zr>=1.1  # 7z 安全解压（防路径穿越）
+pyulog>=1.2  # PX4 ULog 解析 → 指标聚合（盘活证据中心死格式）
+pillow>=10  # 缺陷照片标注与贴图出图（api/defects.py、scripts/real2sim_texture_bake.py）；此前靠 ultralytics 顺带安装

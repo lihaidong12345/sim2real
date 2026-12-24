@@ -1,0 +1,26 @@
+# 票57 third_party patch(2026-09-26):bspline_optimizer A* 步长 0.1→0.25(=grid_map 分辨率)
+# 原因:A* 节点池按 step_size 索引绝对坐标,0.1 步长×池 100³ 仅 ±5m 气泡,apron 环 r=15m
+# 控制点恒出池("Ran out of pool, index=-1"×2264,v14 实锤)。配套:overlay planner_manager
+# 池扩 (200,200,128)(xy±25m/z±16m)。应用:cd ~/sim2real/third_party/ego-planner-swarm &&
+#   patch -p1 -R --dry-run 先验,再 patch -p1 < 本文件(path: src/planner/bspline_opt/src/...)
+# 重建:colcon build --packages-select bspline_opt(在 ego-planner-swarm)
+--- /tmp/bspline_optimizer.cpp.orig	2026-09-26 02:47:06.399436741 +0800
++++ /home/dev/sim2real/third_party/ego-planner-swarm/src/planner/bspline_opt/src/bspline_optimizer.cpp	2026-09-26 02:47:06.403434104 +0800
+@@ -578,7 +578,7 @@
+     {
+       // cout << "in=" << in.transpose() << " out=" << out.transpose() << endl;
+       Eigen::Vector3d in(init_points.col(segment_ids[i].first)), out(init_points.col(segment_ids[i].second));
+-      if (a_star_->AstarSearch(/*(in-out).norm()/10+0.05*/ 0.1, in, out))
++      if (a_star_->AstarSearch(/*(in-out).norm()/10+0.05*/ 0.25, in, out))
+       {
+         a_star_pathes.push_back(a_star_->getPath());
+       }
+@@ -1376,7 +1376,7 @@
+       {
+         /*** a star search ***/
+         Eigen::Vector3d in(cps_.points.col(segment_ids[i].first)), out(cps_.points.col(segment_ids[i].second));
+-        if (a_star_->AstarSearch(/*(in-out).norm()/10+0.05*/ 0.1, in, out))
++        if (a_star_->AstarSearch(/*(in-out).norm()/10+0.05*/ 0.25, in, out))
+         {
+           a_star_pathes.push_back(a_star_->getPath());
+         }

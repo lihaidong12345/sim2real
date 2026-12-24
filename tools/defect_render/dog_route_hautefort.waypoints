@@ -1,0 +1,15 @@
+# 票 170A · hautefort 狗视角缺陷渲染航线(机位 0.3m,沿 128a 基准环 c=(-2.0,23.8))
+# 拍摄点全 FREE;aim=TGT(墙基带 z 0.4~0.8)或地面探(下视,产路面裂缝候选)
+# 探针轮 v2:机位 z=0.68(地面 0.36+0.32);四正向墙基 + 两斜下地面
+# SCENE hautefort
+TAKEOFF_ALT 20
+WP -0.2 23.8 0.342
+WP -2.0 25.8 0.389
+WP -3.8 23.8 0.35
+WP -2.0 21.8 0.36
+# PHOTO E  FREE -0.2 23.8 0.68 TGT 3.5 23.8 1.1 TRIG arrive
+# PHOTO W  FREE -3.8 23.8 0.68 TGT -7.5 23.8 1.1 TRIG arrive
+# PHOTO N  FREE -2.0 25.8 0.68 TGT -2.0 29.5 1.1 TRIG arrive
+# PHOTO S  FREE -2.0 21.8 0.68 TGT -2.0 18.0 1.1 TRIG arrive
+# PHOTO SE FREE -0.727 22.386 0.68 TGT 2.6 19.8 0.45 TRIG arrive
+# PHOTO NW FREE -3.273 25.214 0.68 TGT -6.4 26.8 0.45 TRIG arrive

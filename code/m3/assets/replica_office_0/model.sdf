@@ -1,0 +1,47 @@
+<?xml version="1.0"?>
+<sdf version="1.10">
+  <model name="replica_office_0">
+    <static>true</static>
+    <link name="scene">
+      <!-- 视觉：降质网格（8 万面 STL，灰度；open3d 的 GLB 被 assimp 拒载、
+           大网格被 ODE trimesh 断言崩溃，见票据 13 与兼容性清单 C16） -->
+      <visual name="visual">
+        <geometry>
+          <mesh>
+            <uri>meshes/collision.stl</uri>
+          </mesh>
+        </geometry>
+        <material>
+          <ambient>0.6 0.6 0.6 1</ambient>
+          <diffuse>0.7 0.7 0.7 1</diffuse>
+        </material>
+      </visual>
+      <!-- 碰撞：盒基元包络（地板/四墙/天花板，从 mesh 覆盖范围 -0.88..2.2 × -2.37..2.5 × 0..2.7 生成）。
+           ODE trimesh 对扫描网格崩溃的工程绕行；飞行区（环心 r=0.5m @ z=1.2m）被完整包住 -->
+      <collision name="floor">
+        <pose>0.66 0.065 0.1 0 0 0</pose>
+        <geometry><box><size>3.28 5.07 0.2</size></box></geometry>
+      </collision>
+      <collision name="wall_x_min">
+        <pose>-0.83 0.065 1.35 0 0 0</pose>
+        <geometry><box><size>0.1 5.07 2.7</size></box></geometry>
+      </collision>
+      <collision name="wall_x_max">
+        <pose>2.15 0.065 1.35 0 0 0</pose>
+        <geometry><box><size>0.1 5.07 2.7</size></box></geometry>
+      </collision>
+      <collision name="wall_y_min">
+        <pose>0.66 -2.32 1.35 0 0 0</pose>
+        <geometry><box><size>3.28 0.1 2.7</size></box></geometry>
+      </collision>
+      <collision name="wall_y_max">
+        <pose>0.66 2.45 1.35 0 0 0</pose>
+        <geometry><box><size>3.28 0.1 2.7</size></box></geometry>
+      </collision>
+      <collision name="ceiling">
+        <pose>0.66 0.065 2.75 0 0 0</pose>
+        <geometry><box><size>3.28 5.07 0.1</size></box></geometry>
+      </collision>
+    </link>
+  </model>
+</sdf>

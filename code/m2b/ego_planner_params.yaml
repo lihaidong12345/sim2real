@@ -1,0 +1,81 @@
+/**:
+  ros__parameters:
+    # ===== FSM（票据 11：flight_type=2 走预设航点，z 不受硬编码限制；odom 到达即自动规划）=====
+    fsm/flight_type: 2
+    fsm/thresh_replan_time: 1.0
+    fsm/thresh_no_replan_meter: 1.0
+    fsm/planning_horizon: 7.5
+    fsm/planning_horizen_time: 3.0
+    fsm/emergency_time: 1.0
+    fsm/realworld_experiment: false
+    fsm/fail_safe: true
+
+    # ===== grid_map（pose_type=2 深度图+odom 同步路径；走廊 520x40x32m @0.25m ≈ 43M 格）=====
+    grid_map/resolution: 0.25
+    grid_map/map_size_x: 520.0
+    grid_map/map_size_y: 40.0
+    grid_map/map_size_z: 32.0
+    # 更新范围=全域（2026-09-06 avoid case4 教训）：Plan B 的合成障碍云是全局先验，
+    # 范围 5.5m 时第一遍过塔前障碍根本不在图内（8.9m/s 下 0.6s 反应窗）→ 物理撞塔。
+    # 融合成本：23776 点 @1Hz 可忽略；云点每次回调全量重建，地图=确定性全局先验。
+    grid_map/local_update_range_x: 600.0
+    grid_map/local_update_range_y: 40.0
+    grid_map/local_update_range_z: 32.0
+    grid_map/obstacles_inflation: 0.3
+    grid_map/local_map_margin: 10
+    grid_map/ground_height: -0.01
+    # OakD-Lite 深度相机（x500_depth）：640x480 R_FLOAT32，hfov=1.274 → fx=320/tan(0.637)≈429.8
+    grid_map/cx: 320.0
+    grid_map/cy: 240.0
+    grid_map/fx: 429.8
+    grid_map/fy: 429.8
+    grid_map/use_depth_filter: true
+    grid_map/depth_filter_tolerance: 0.15
+    grid_map/depth_filter_maxdist: 19.0
+    grid_map/depth_filter_mindist: 0.2
+    grid_map/depth_filter_margin: 2
+    grid_map/k_depth_scaling_factor: 1000.0
+    grid_map/skip_pixel: 2
+    grid_map/p_hit: 0.65
+    grid_map/p_miss: 0.35
+    grid_map/p_min: 0.12
+    grid_map/p_max: 0.90
+    grid_map/p_occ: 0.80
+    grid_map/min_ray_length: 0.1
+    grid_map/max_ray_length: 6.0
+    grid_map/virtual_ceil_height: 30.0
+    grid_map/visualization_truncate_height: 28.0
+    grid_map/show_occ_time: false
+    grid_map/pose_type: 2
+    grid_map/frame_id: "world"
+
+    # ===== planner manager（票99:M2a 巡航 7-8m/s 口径→kannonzaki 场景任务速度 2m/s。实测
+    #  max_vel 8 下重规划时间重分配把参考速度甩到任务速度 4 倍,位置误差→PX4 位置环 P 项
+    #  爆表→姿态指令 >100° 持续(run_1004-2115 |ω|801°/s 翻坠;⑨ 东飞 877°/s 同病靠运气
+    #  恢复)——限到 3m/s=任务速度+50% 裕度,参考跳变幅度收窄,跟踪回线性区）=====
+    manager/max_vel: 3.0
+    manager/max_acc: 3.0
+    manager/max_jerk: 4.0
+    manager/control_points_distance: 0.4
+    manager/feasibility_tolerance: 0.05
+    manager/planning_horizon: 7.5
+    manager/use_distinctive_trajs: false
+    manager/drone_id: 0
+
+    # ===== 轨迹优化 =====
+    optimization/lambda_smooth: 1.0
+    optimization/lambda_collision: 0.5
+    optimization/lambda_feasibility: 0.1
+    optimization/lambda_fitness: 1.0
+    optimization/dist0: 0.5
+    optimization/swarm_clearance: 0.5
+    optimization/max_vel: 3.0
+    optimization/max_acc: 3.0
+    bspline/limit_vel: 3.0
+    bspline/limit_acc: 3.0
+    bspline/limit_ratio: 1.1
+
+    # ===== 动态障碍预测（v0 关闭）=====
+    prediction/obj_num: 0
+    prediction/lambda: 1.0
+    prediction/predict_rate: 1.0

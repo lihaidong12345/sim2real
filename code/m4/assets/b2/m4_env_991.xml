@@ -1,0 +1,44 @@
+<mujoco model="b2 m4_env_991">
+  <include file="b2.xml"/>
+  <statistic center="0 0 0.3" extent="3.0"/>
+  <visual>
+    <headlight diffuse="0.6 0.6 0.6" ambient="0.3 0.3 0.3" specular="0 0 0"/>
+    <global azimuth="-120" elevation="-25"/>
+  </visual>
+  <worldbody>
+    <light pos="0 0 3" dir="0 0 -1" directional="true"/>
+    <geom name="floor" size="0 0 0.05" type="plane" rgba="0.35 0.4 0.45 1"/>
+    <geom name="terrain_00" type="box" size="0.001 0.001 0.001" pos="0 -5 0" rgba="0.5 0.5 0.5 1"/>
+    <geom name="terrain_01" type="box" size="0.001 0.001 0.001" pos="0 -5 0" rgba="0.5 0.5 0.5 1"/>
+    <geom name="terrain_02" type="box" size="0.001 0.001 0.001" pos="0 -5 0" rgba="0.5 0.5 0.5 1"/>
+    <geom name="terrain_03" type="box" size="0.001 0.001 0.001" pos="0 -5 0" rgba="0.5 0.5 0.5 1"/>
+    <geom name="terrain_04" type="box" size="0.001 0.001 0.001" pos="0 -5 0" rgba="0.5 0.5 0.5 1"/>
+    <geom name="terrain_05" type="box" size="0.001 0.001 0.001" pos="0 -5 0" rgba="0.5 0.5 0.5 1"/>
+    <geom name="terrain_06" type="box" size="0.001 0.001 0.001" pos="0 -5 0" rgba="0.5 0.5 0.5 1"/>
+    <geom name="terrain_07" type="box" size="0.001 0.001 0.001" pos="0 -5 0" rgba="0.5 0.5 0.5 1"/>
+    <geom name="terrain_08" type="box" size="0.001 0.001 0.001" pos="0 -5 0" rgba="0.5 0.5 0.5 1"/>
+    <geom name="terrain_09" type="box" size="0.001 0.001 0.001" pos="0 -5 0" rgba="0.5 0.5 0.5 1"/>
+    <geom name="terrain_10" type="box" size="0.001 0.001 0.001" pos="0 -5 0" rgba="0.5 0.5 0.5 1"/>
+    <geom name="terrain_11" type="box" size="0.001 0.001 0.001" pos="0 -5 0" rgba="0.5 0.5 0.5 1"/>
+    <geom name="terrain_12" type="box" size="0.001 0.001 0.001" pos="0 -5 0" rgba="0.5 0.5 0.5 1"/>
+    <geom name="terrain_13" type="box" size="0.001 0.001 0.001" pos="0 -5 0" rgba="0.5 0.5 0.5 1"/>
+    <geom name="terrain_14" type="box" size="0.001 0.001 0.001" pos="0 -5 0" rgba="0.5 0.5 0.5 1"/>
+    <geom name="terrain_15" type="box" size="0.001 0.001 0.001" pos="0 -5 0" rgba="0.5 0.5 0.5 1"/>
+    <geom name="terrain_16" type="box" size="0.001 0.001 0.001" pos="0 -5 0" rgba="0.5 0.5 0.5 1"/>
+    <geom name="terrain_17" type="box" size="0.001 0.001 0.001" pos="0 -5 0" rgba="0.5 0.5 0.5 1"/>
+    <geom name="terrain_18" type="box" size="0.001 0.001 0.001" pos="0 -5 0" rgba="0.5 0.5 0.5 1"/>
+    <geom name="terrain_19" type="box" size="0.001 0.001 0.001" pos="0 -5 0" rgba="0.5 0.5 0.5 1"/>
+    <geom name="terrain_20" type="box" size="0.001 0.001 0.001" pos="0 -5 0" rgba="0.5 0.5 0.5 1"/>
+    <geom name="terrain_21" type="box" size="0.001 0.001 0.001" pos="0 -5 0" rgba="0.5 0.5 0.5 1"/>
+    <geom name="terrain_22" type="box" size="0.001 0.001 0.001" pos="0 -5 0" rgba="0.5 0.5 0.5 1"/>
+    <geom name="terrain_23" type="box" size="0.001 0.001 0.001" pos="0 -5 0" rgba="0.5 0.5 0.5 1"/>
+    <geom name="terrain_24" type="box" size="0.001 0.001 0.001" pos="0 -5 0" rgba="0.5 0.5 0.5 1"/>
+    <geom name="terrain_25" type="box" size="0.001 0.001 0.001" pos="0 -5 0" rgba="0.5 0.5 0.5 1"/>
+    <geom name="terrain_26" type="box" size="0.001 0.001 0.001" pos="0 -5 0" rgba="0.5 0.5 0.5 1"/>
+    <geom name="terrain_27" type="box" size="0.001 0.001 0.001" pos="0 -5 0" rgba="0.5 0.5 0.5 1"/>
+    <geom name="terrain_28" type="box" size="0.001 0.001 0.001" pos="0 -5 0" rgba="0.5 0.5 0.5 1"/>
+    <geom name="terrain_29" type="box" size="0.001 0.001 0.001" pos="0 -5 0" rgba="0.5 0.5 0.5 1"/>
+    <geom name="terrain_30" type="box" size="0.001 0.001 0.001" pos="0 -5 0" rgba="0.5 0.5 0.5 1"/>
+    <geom name="terrain_31" type="box" size="0.001 0.001 0.001" pos="0 -5 0" rgba="0.5 0.5 0.5 1"/>
+  </worldbody>
+</mujoco>

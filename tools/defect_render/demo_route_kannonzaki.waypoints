@@ -1,0 +1,14 @@
+# 平台航线编辑器导出 · 票90 刀1b 首靶(kannonzaki 合成缺陷演示航线)
+# 机位取票84 五观察点中已视觉对质的三个(camera/target 直用):
+#   P1=砖隧道入口(东望隧道纵深) P2=隧道内部(西望出口) P3=炮台遗迹(西北望炮座)
+# 拍摄点格式同 # PHOTO 规范(票87/刀1a);WP 行仅撑航线几何,拍摄点全 FREE。
+# SCENE kannonzaki
+ORIGIN 30.0 114.0 50.0
+TAKEOFF_ALT 20
+SPEED_DEFAULT 8
+WP 62 -10 10 0
+WP 20 -12 8 0
+WP -30 0 12 0
+# PHOTO P1 FREE 64 -13.6 2.4 TGT 52 -13.8 2.1 TRIG arrive
+# PHOTO P2 FREE 28 -12.5 3.9 TGT 0 -11.6 3.85 TRIG hover P 4
+# PHOTO P3 FREE -38 6 10.8 TGT -48 12 9.8 TRIG arrive

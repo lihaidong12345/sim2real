@@ -1,0 +1,34 @@
+# 无人机 SITL 栈 Docker 编排（离线迁移模式）
+# ⚠️ 约束（2026-09-05 用户要求）：镜像必须来自 docker load 的离线包，本文件不含任何拉取动作。
+# 镜像来源：在有网的开发机上构建（见 docker/px4-sitl.Dockerfile 头部流程），
+#           docker save -o dist/sim2real-sitl-images.tar <两个镜像> → 迁移 → docker load。
+# 状态：📋 已文档化未验证（M2a 前补验：构建镜像 + save/load + compose up 全流程）
+#
+# 说明：
+#   - px4-sitl：PX4 v1.17 + Gazebo Harmonic headless（gz 桥接 x500）
+#   - ros2-agent：ROS2 Jazzy + uXRCE-DDS Agent，经 PX4_XRCE_DST 单播直连（规避组播，兼容性清单 C8）
+#   - 生产 Linux 加 GPU：安装 nvidia-container-toolkit 后在服务下加 gpus: all（C5）
+#   - Windows 开发机验证时可直连 localhost:14540（C12：若不通，改为在 WSL/容器内跑 SDK）
+services:
+  px4-sitl:
+    image: sim2real/px4-sitl:v1.17.0        # 离线 load，不拉取
+    container_name: sim2real-px4
+    networks: [sitl-net]
+    ports:
+      - "14540:14540/udp"
+      - "14550:14550/udp"
+
+  ros2-agent:
+    image: sim2real/ros2-jazzy-agent:v1     # 离线 load，不拉取（开发机基于 osrf/ros:jazzy-desktop 预构建）
+    container_name: sim2real-ros2
+    depends_on: [px4-sitl]
+    environment:
+      - PX4_XRCE_DST=px4-sitl:4560
+    command: >
+      bash -c "source /opt/ros/jazzy/setup.bash &&
+      MicroXRCEAgent udp4 -p 4560"
+    networks: [sitl-net]
+
+networks:
+  sitl-net:
+    driver: bridge

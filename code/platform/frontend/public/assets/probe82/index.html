@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<!-- 票82 原型(throwaway):手柄遥操作「手感+UI 形态」react 台。
+     变体=映射(Mode2/FPS)×形态(全屏/内嵌),URL ?map=drone|fps&ui=full|panel,底栏热切换(不重载)。
+     不接真链路/无物理引擎/无碰撞响应(穿模允许,仅边界钳制+地板/天花板钳制)。
+     演进预留挂点:指令流 chip=训练级(真实响应)挂点;录制(X 键)=采集级(轨迹落盘)挂点。 -->
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>票82 原型 · 手柄遥操作手感台</title>
+<style>
+  :root { --ink:#0f172a; --panel:#0b1220; --line:#233047; --ok:#2bd97b; --warn:#f5b73d; --bad:#ff5d5d; --cyan:#39c6f4; }
+  * { box-sizing:border-box }
+  html,body { margin:0; height:100%; overflow:hidden; font:13px/1.45 "Segoe UI",system-ui,sans-serif; background:#0b1220; color:#e8eef7 }
+  /* ---------- 假平台壳(内嵌模式)/全屏模式去壳 ---------- */
+  #chrome { display:none; height:100% }
+  body.ui-full #chrome { display:block }
+  body.ui-full #chrome header, body.ui-full #chrome nav, body.ui-full #cardhead { display:none }
+  body.ui-full #chrome main { padding:0; height:100% }
+  body.ui-full #card { height:100%; border:none; border-radius:0 }
+  body.ui-panel #chrome { display:grid; grid-template-rows:42px 1fr; grid-template-columns:56px 1fr; }
+  #chrome header { grid-column:1/3; background:var(--panel); border-bottom:1px solid var(--line); display:flex; align-items:center; gap:10px; padding:0 14px; }
+  #chrome header .crumb { color:#9fb0c8 }
+  #chrome header .proto { margin-left:auto; color:var(--warn); border:1px solid var(--warn); border-radius:10px; padding:1px 8px; font-size:11px }
+  #chrome nav { background:var(--panel); border-right:1px solid var(--line); display:flex; flex-direction:column; align-items:center; padding-top:10px; gap:14px; color:#5b6b84; font-size:17px }
+  #chrome main { padding:14px; overflow:hidden; background:#111a2c; }
+  #card { height:100%; display:flex; flex-direction:column; border:1px solid var(--line); border-radius:8px; overflow:hidden; background:#000; }
+  #cardhead { display:flex; align-items:center; gap:8px; padding:6px 12px; background:var(--panel); border-bottom:1px solid var(--line); font-size:12px; color:#c6d3e6 }
+  #viewport { position:relative; flex:1; min-height:0; }
+  body.ui-full #viewport { position:fixed; inset:0; }
+  canvas { display:block }
+  /* ---------- HUD ---------- */
+  #hud { position:absolute; inset:0; pointer-events:none; z-index:5 }
+  #hud .blk { position:absolute; background:rgba(6,12,24,.72); border:1px solid rgba(120,150,190,.25); border-radius:8px; padding:8px 10px; backdrop-filter:blur(3px) }
+  #hudTl { top:10px; left:10px; display:flex; gap:6px; flex-wrap:wrap; max-width:70%; border:none; background:none; padding:0 }
+  .chip { pointer-events:none; background:rgba(6,12,24,.72); border:1px solid rgba(120,150,190,.3); border-radius:12px; padding:3px 9px; font-size:12px; white-space:nowrap }
+  .chip b { font-weight:600 }
+  #chipPad.on { color:var(--ok); border-color:var(--ok) }
+  #chipPad.off { color:var(--warn); border-color:var(--warn) }
+  #chipCam { color:#cfe3ff }
+  #chipRec { color:#8fa2bd }
+  #chipRec.on { color:var(--bad); border-color:var(--bad) }
+  #chipSafe { color:#8fa2bd }
+  #chipSafe.hover { color:var(--cyan); border-color:var(--cyan) }
+  #chipSafe.clamp { color:var(--bad); border-color:var(--bad) }
+  #chipSafe.reset { color:var(--ok); border-color:var(--ok) }
+  #hudSticks { left:10px; bottom:100px; display:flex; gap:12px }
+  .stick { width:76px; height:76px; border-radius:50%; border:1px solid rgba(140,170,210,.4); position:relative; background:radial-gradient(circle, rgba(30,45,70,.6), rgba(10,16,28,.6)) }
+  .stick .dz { position:absolute; left:50%; top:50%; width:24%; height:24%; transform:translate(-50%,-50%); border:1px dashed rgba(140,170,210,.5); border-radius:50% }
+  .stick .dot { position:absolute; left:50%; top:50%; width:12px; height:12px; margin:-6px; border-radius:50%; background:var(--cyan); box-shadow:0 0 6px var(--cyan) }
+  .stick .lab { position:absolute; left:0; right:0; bottom:-18px; text-align:center; font-size:11px; color:#9fb0c8 }
+  #hudTel { right:10px; top:10px; min-width:210px; font-variant-numeric:tabular-nums }
+  #hudTel table { border-collapse:collapse; width:100% }
+  #hudTel td { padding:1px 2px; font-size:12px } #hudTel td:last-child { text-align:right; color:#cfe3ff }
+  #hudCmd { right:10px; bottom:64px; max-width:330px; font:11px/1.5 Consolas,monospace; color:#a8ffd0; white-space:pre-wrap }
+  #hudLegend { left:50%; transform:translateX(-50%); bottom:10px; text-align:center; font-size:12px; color:#dbe6f5; white-space:nowrap }
+  #hudLegend .k { display:inline-block; border:1px solid rgba(140,170,210,.5); border-radius:4px; padding:0 5px; margin:0 2px; font-size:11px }
+  /* ---------- 原型切换底栏(非被评物) ---------- */
+  #bar { position:fixed; left:50%; bottom:14px; transform:translateX(-50%); z-index:50; display:flex; align-items:center; gap:8px; background:#f2f6ff; color:var(--ink); border-radius:999px; padding:6px 10px; box-shadow:0 4px 18px rgba(0,0,0,.5); font-size:12px }
+  #bar .seg { display:flex; border:1px solid #b9c6dd; border-radius:999px; overflow:hidden }
+  #bar .seg button { border:none; background:none; padding:4px 12px; cursor:pointer; font:inherit }
+  #bar .seg button.on { background:#2f5fe0; color:#fff }
+  #bar .t { color:#5a6b88 }
+  body.ui-panel #hudLegend { display:none }
+  body.ui-panel #hudCmd { display:none }
+  body.ui-panel #hudTel { transform:scale(.85); transform-origin:top right }
+  body.ui-panel #hudSticks { transform:scale(.8); transform-origin:bottom left; bottom:12px }
+  #flash { position:fixed; inset:0; background:#fff; opacity:0; pointer-events:none; transition:opacity .25s; z-index:40 }
+</style>
+<script type="importmap">
+  { "imports": { "three": "./three.module.js", "three/addons/": "./examples/jsm/" } }
+</script>
+</head>
+<body class="ui-full">
+<div id="chrome">
+  <header><b>具身智能仿真平台</b><span class="crumb">训练监控 · kannonzaki · 手柄遥操作(演示)</span><span class="proto">PROTOTYPE 票82</span></header>
+  <nav><span title="场景">.Scene</span><span title="任务">.Task</span><span title="设备">.Dev</span><span title="证据">.Log</span></nav>
+  <main><div id="card">
+    <div id="cardhead"><b>手柄遥操作 · 演示</b><span style="color:#8fa2bd">— 内嵌模式形态 react 用(壳为假平台)</span></div>
+    <div id="viewport"></div>
+  </div></main>
+</div>
+<div id="hud">
+  <div id="flash"></div>
+  <div class="blk" id="hudTl">
+    <span class="chip off" id="chipPad">🎮 未连接(键盘兜底)</span>
+    <span class="chip" id="chipMap">映射:Mode2</span>
+    <span class="chip" id="chipCam">相机:追尾</span>
+    <span class="chip" id="chipRec">● 未录制(X)</span>
+    <span class="chip" id="chipSafe">—</span>
+  </div>
+  <div class="blk" id="hudSticks">
+    <div class="stick" id="stkL"><div class="dz"></div><div class="dot"></div><div class="lab" id="labL">左摇杆</div></div>
+    <div class="stick" id="stkR"><div class="dz"></div><div class="dot"></div><div class="lab" id="labR">右摇杆</div></div>
+  </div>
+  <div class="blk" id="hudTel">
+    <table>
+      <tr><td>位置 x/y/z</td><td id="telPos">—</td></tr>
+      <tr><td>速度 m/s</td><td id="telVel">—</td></tr>
+      <tr><td>航向 °</td><td id="telHdg">—</td></tr>
+      <tr><td>指令 vx/vy/vz/wyaw</td><td id="telCmd">—</td></tr>
+      <tr><td>相机 xyz(排查用)</td><td id="telCam">—</td></tr>
+    </table>
+  </div>
+  <div class="blk" id="hudCmd"><span id="hudLogTxt">状态日志(录制导出见下):
+—</span><button id="btnExport" style="pointer-events:auto;margin-top:6px;cursor:pointer;font:11px/1.4 inherit;padding:3px 8px;border:1px solid #3a5;border-radius:6px;background:rgba(20,40,30,.8);color:#a8ffd0">导出轨迹 JSON</button></div>
+  <div class="blk" id="hudLegend">—</div>
+</div>
+<div id="bar">
+  <span class="t">映射</span>
+  <span class="seg" id="segMap"><button data-v="drone">Mode2 油门/偏航</button><button data-v="fps">FPS 移动/视角</button></span>
+  <span class="t">形态</span>
+  <span class="seg" id="segUi"><button data-v="full">全屏飞行</button><button data-v="panel">监控页内嵌</button></span>
+  <span class="t">相机</span>
+  <span class="seg" id="segCam"><button data-v="chase">追尾</button><button data-v="fpv">FPV</button><button data-v="orbit">环绕</button></span>
+</div>
+<script type="module">
+import * as THREE from 'three'
+import { GLTFLoader } from './examples/jsm/loaders/GLTFLoader.js'
+import { DRACOLoader } from './examples/jsm/loaders/DRACOLoader.js'
+import { Sky } from './examples/jsm/objects/Sky.js'
+
+/* ============ 参数区(手感调参全在这) ============ */
+const CFG = {
+  spawn: new THREE.Vector3(50, 8, 10),   // 东院上空(ENU 50,-10,8,已验证开阔),面向西看炮台主体
+  yaw0: -Math.PI / 2,                     // forward=(sin,0,cos):-π/2=朝 -x=西
+  vMaxH: 8, vMaxV: 4,
+  yawRate: 100, fpsYawRate: 130, pitchRate: 90, pitchMax: 55,
+  deadzone: 0.12, gamma: 1.6, smooth: 4.0,
+  scaleDrone: 3,                          // 真机 ~0.7m,放大仅为可见性
+  droneYawFix: Math.PI,                   // x500 glb 朝向修正(截图核对)
+  floor: 1.2, ceil: 45, bmargin: 3,
+  orbDist: 12, orbEl: 0.35, orbDistMin: 3, orbDistMax: 90, // 环绕相机初值/限位
+}
+
+/* ============ 状态 ============ */
+const S = {
+  map: 'drone', ui: 'full', camMode: 'chase',
+  pos: CFG.spawn.clone(), vel: new THREE.Vector3(), tvel: new THREE.Vector3(),
+  yaw: CFG.yaw0, yawRate: 0, camPitch: 0,
+  roll: 0, pitchTilt: 0,
+  orbAz: 0, orbEl: CFG.orbEl, orbDist: CFG.orbDist, orbDrag: false,
+  keys: {}, padOn: false,
+  clamp: false, clampFlash: 0, hover: false, resetFlash: 0,
+  photos: 0,
+  rec: false, recBuf: [], recT0: 0,
+  bbox: null,
+}
+
+/* ============ 三维布景 ============ */
+const vp = document.getElementById('viewport')
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true })
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
+renderer.toneMapping = THREE.ACESFilmicToneMapping   // 平台同款(useThreeView.ts:65),Sky 依赖它出蓝
+renderer.toneMappingExposure = 1.05
+vp.appendChild(renderer.domElement)
+const scene = new THREE.Scene()
+const sunDir = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - 52), THREE.MathUtils.degToRad(168))
+let sky, grid
+// 户外舞台=平台 buildOutdoorStage 同款(replica.ts:417-456):Sky+太阳光+草地台+地平线雾
+{
+  sky = new Sky(); sky.scale.setScalar(1800); scene.add(sky)
+  const u = sky.material.uniforms
+  u.turbidity.value = 6; u.rayleigh.value = 2.6; u.mieCoefficient.value = 0.004; u.mieDirectionalG.value = 0.8
+  u.sunPosition.value.copy(sunDir)
+  const horizon = '#e9ebe8'
+  scene.background = new THREE.Color(horizon)
+  scene.fog = new THREE.Fog(horizon, 350, 1350)
+  // 草地台(摄影测量模型只含炮台+坡体,周边无地面网格;平台预览同款铺草地)
+  const cv = document.createElement('canvas'); cv.width = cv.height = 256
+  const ctx = cv.getContext('2d'); ctx.fillStyle = '#8d8a83'; ctx.fillRect(0, 0, 256, 256)
+  for (let i = 0; i < 9000; i++) {
+    const g = Math.random() * 46 - 20
+    ctx.fillStyle = `rgb(${141 + g},${138 + g},${131 + g})`
+    ctx.fillRect(Math.random() * 256, Math.random() * 256, 2, 2)
+  }
+  const tex = new THREE.CanvasTexture(cv)
+  tex.wrapS = tex.wrapT = THREE.MirroredRepeatWrapping; tex.repeat.set(96, 96)
+  tex.colorSpace = THREE.SRGBColorSpace
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(1000, 1000),
+    new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95 }))
+  ground.rotation.x = -Math.PI / 2; ground.position.y = -0.02; scene.add(ground)
+  const grid0 = new THREE.GridHelper(1000, 125, '#8a8f96', '#82878e')
+  grid0.material.opacity = 0.35; grid0.material.transparent = true; scene.add(grid0)
+  grid = grid0
+}
+const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 2500)
+const photoCam = new THREE.PerspectiveCamera(60, 1, 0.1, 2500)   // 拍照专用:机载云台视角(机体不入画)
+scene.add(new THREE.HemisphereLight(0xcfe0ff, 0x8a7a5a, 0.9))
+const sun = new THREE.DirectionalLight(0xfff2dc, 2.0); sun.position.copy(sunDir).multiplyScalar(500); scene.add(sun)
+
+function resize() {
+  const w = vp.clientWidth || innerWidth, h = vp.clientHeight || innerHeight
+  renderer.setSize(w, h)   // 必须带 updateStyle(默认 true):写 CSS 尺寸。DPR>1(Windows 125% 缩放)时
+  camera.aspect = w / h    // 传 false 会画布溢出窗口、渲染中心跑到窗外(票82 用户实测右下角钉死根因)
+  camera.updateProjectionMatrix()
+}
+new ResizeObserver(resize).observe(vp); addEventListener('resize', resize)
+
+// 场景(平台约定:载入后 RotX(-90°) 立起,replica.ts 同款)
+new GLTFLoader().load('/assets/replica/kannonzaki.glb', g => {
+  g.scene.rotation.x = -Math.PI / 2
+  scene.add(g.scene)
+  g.scene.updateMatrixWorld(true)
+  S.bbox = new THREE.Box3().setFromObject(g.scene)
+  log(`场景就绪 bbox x[${S.bbox.min.x.toFixed(0)},${S.bbox.max.x.toFixed(0)}] z[${S.bbox.min.z.toFixed(0)},${S.bbox.max.z.toFixed(0)}]`)
+}, undefined, e => log('场景加载失败:' + e))
+
+// 无人机(同平台机器人 glb,Draco)
+const drone = new THREE.Group()
+const droneInner = new THREE.Group(); drone.add(droneInner)
+{
+  const l = new GLTFLoader()
+  const d = new DRACOLoader(); d.setDecoderPath('/assets/robots/draco/'); l.setDRACOLoader(d)
+  l.load('/assets/robots/glb/x500.glb', g => {
+    droneInner.add(g.scene); droneInner.scale.setScalar(CFG.scaleDrone)
+    droneInner.rotation.y = CFG.droneYawFix
+  }, undefined, e => log('无人机加载失败:' + e))
+}
+scene.add(drone)
+
+// 地面参考环+高度线(深度感知辅助)
+const ring = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.2, 32),
+  new THREE.MeshBasicMaterial({ color: 0x2bd97b, transparent: true, opacity: 0.75, side: THREE.DoubleSide, depthWrite: false }))
+ring.rotation.x = -Math.PI / 2; scene.add(ring)
+const altGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()])
+const altLine = new THREE.Line(altGeo, new THREE.LineBasicMaterial({ color: 0x2bd97b, transparent: true, opacity: 0.5 })); scene.add(altLine)
+const ray = new THREE.Raycaster(); ray.far = 400
+const DOWN = new THREE.Vector3(0, -1, 0)
+// 射线排除:无人机自身/参考环/高度线/天空/网格线(防自挡与假命中)
+const rayExcluded = o => { for (let p = o; p; p = p.parent) if (p === drone || p === ring || p === altLine || p === sky || p === grid) return true; return false }
+const DIR = new THREE.Vector3()
+// 88 万面场景射线是 CPU 大头:防穿墙每 3 帧、参考环每 6 帧,缓存间用 lerp 平滑
+let fi = 0, gyCache = CFG.floor, pullCache = null
+// 第三人称防穿墙:无人机→相机射线被场景挡住则把相机收到命中点前 88%
+function pullCameraClear(desired) {
+  if (fi % 3 !== 1 && pullCache) return pullCache
+  DIR.copy(desired).sub(S.pos); const len = DIR.length()
+  if (len < 0.5) { pullCache = desired; return desired }
+  DIR.divideScalar(len)
+  ray.set(S.pos, DIR); ray.far = len
+  const hit = ray.intersectObject(scene, true).find(h => !rayExcluded(h.object))
+  pullCache = hit ? S.pos.clone().addScaledVector(DIR, Math.max(1.5, hit.distance * 0.88)) : desired
+  return pullCache
+}
+
+/* ============ 输入 ============ */
+addEventListener('keydown', e => {
+  S.keys[e.key.toLowerCase()] = true
+  if (['arrowup','arrowdown','arrowleft','arrowright',' '].includes(e.key.toLowerCase())) e.preventDefault()
+  if (e.key.toLowerCase() === 'c') toggleCam()
+  if (e.key.toLowerCase() === 'x') toggleRec()
+  if (e.key.toLowerCase() === 'r') doReset()
+  if (e.key.toLowerCase() === 'p') doPhoto()
+})
+addEventListener('keyup', e => { S.keys[e.key.toLowerCase()] = false })
+
+function pollPad() {
+  const pads = navigator.getGamepads ? navigator.getGamepads() : []
+  for (const p of pads) if (p && p.connected) return p
+  return null
+}
+function dz1(v) { return Math.abs(v) < CFG.deadzone ? 0 : Math.sign(v) * Math.pow((Math.abs(v) - CFG.deadzone) / (1 - CFG.deadzone), CFG.gamma) }
+
+let prevBtn = {}
+function readPad(p) {
+  const L = dz1(p.axes[0]), L2 = dz1(p.axes[1]), R = dz1(p.axes[2]), R2 = dz1(p.axes[3])
+  const b = i => p.buttons[i] && p.buttons[i].pressed
+  const out = { L, L2, R, R2, lt: p.buttons[6] ? p.buttons[6].value : 0, rt: p.buttons[7] ? p.buttons[7].value : 0,
+    du: b(12), dd: b(13),
+    evReset: b(1) && !prevBtn[1], evCam: b(3) && !prevBtn[3], evRec: b(2) && !prevBtn[2], evPhoto: b(0) && !prevBtn[0] }
+  prevBtn = { 0: b(0), 1: b(1), 3: b(3), 2: b(2) }
+  return out
+}
+function readKeys() {
+  // 键盘=统一语义兜底(与摇杆映射解耦):WASD 移动 · Q/E 升降 · ←→ 偏航 · ↑↓ 视角(仅 FPS 生效)
+  const k = S.keys
+  const ax = (d, a) => (k[d] ? 1 : 0) - (k[a] ? 1 : 0)
+  return { kb: true, f: ax('w', 's'), s: ax('d', 'a'), thr: ax('e', 'q'),
+    yawIn: ax('arrowright', 'arrowleft'), pitchIn: ax('arrowup', 'arrowdown'),
+    L: 0, L2: 0, R: 0, R2: 0, evReset: false, evCam: false, evRec: false, evPhoto: false }
+}
+/* 输入语义统一后: L=横移/偏航轴  L2=前后/油门轴  R=偏航或横移  R2=俯仰或视角
+   Mode2: 左摇杆 L=偏航 L2=油门;右摇杆 R=横移 R2=前后
+   FPS:   左摇杆 L=横移 L2=前后;右摇杆 R=偏航 R2=视角;RT/LT=升/降 *//* ============ 控制律(无物理:速度指令+平滑) ============ */
+const FWD = new THREE.Vector3(), RGT = new THREE.Vector3()
+function step(dt, inp) {
+  if (inp.evReset) doReset()
+  if (inp.evCam) toggleCam()
+  if (inp.evRec) toggleRec()
+  if (inp.evPhoto) doPhoto()
+  const fps = S.map === 'fps'
+  let f, strIn, yawIn, thr, pitchIn
+  if (inp.kb) { f = inp.f; strIn = inp.s; yawIn = inp.yawIn; thr = inp.thr; pitchIn = fps ? inp.pitchIn : 0 }
+  else {
+    f = fps ? -inp.L2 : -inp.R2                 // 前进:FPS=左摇杆Y / Mode2=右摇杆Y
+    strIn = fps ? inp.L : inp.R                 // 横移:FPS=左摇杆X / Mode2=右摇杆X
+    yawIn = fps ? inp.R : inp.L                 // 偏航:FPS=右摇杆X / Mode2=左摇杆X
+    thr = fps ? Math.max(-1, Math.min(1, (inp.rt - inp.lt) + (inp.du ? 1 : 0) - (inp.dd ? 1 : 0))) : -inp.L2 // 升降:FPS=RT-LT 或十字键↑↓ / Mode2=左摇杆Y
+    pitchIn = fps ? inp.R2 : 0                  // 视角俯仰仅 FPS
+  }
+  S.yawRate = -yawIn * (fps ? CFG.fpsYawRate : CFG.yawRate)
+  S.camPitch = THREE.MathUtils.clamp(S.camPitch - pitchIn * CFG.pitchRate * dt, -CFG.pitchMax, CFG.pitchMax) // 单位:度
+  S.yaw += THREE.MathUtils.degToRad(S.yawRate) * dt
+  FWD.set(Math.sin(S.yaw), 0, Math.cos(S.yaw)); RGT.set(Math.cos(S.yaw), 0, -Math.sin(S.yaw))
+  S.tvel.copy(FWD).multiplyScalar(f * CFG.vMaxH).addScaledVector(RGT, strIn * CFG.vMaxH)
+  S.tvel.y = thr * CFG.vMaxV
+  S.vel.lerp(S.tvel, 1 - Math.exp(-CFG.smooth * dt))
+  S.pos.addScaledVector(S.vel, dt)
+
+  // 安全钳制(演示兜底:边界+地板/天花板;回中=速度归零悬停)
+  S.clamp = false
+  if (S.clampFlash > 0) S.clampFlash -= dt
+  const cl = v => { S.clamp = true; S.clampFlash = 0.8; return v }
+  if (S.bbox) {
+    const x0 = S.bbox.min.x + CFG.bmargin, x1 = S.bbox.max.x - CFG.bmargin
+    const z0 = S.bbox.min.z + CFG.bmargin, z1 = S.bbox.max.z - CFG.bmargin
+    if (S.pos.x < x0) { S.pos.x = cl(x0); S.vel.x = Math.max(0, S.vel.x) }
+    if (S.pos.x > x1) { S.pos.x = cl(x1); S.vel.x = Math.min(0, S.vel.x) }
+    if (S.pos.z < z0) { S.pos.z = cl(z0); S.vel.z = Math.max(0, S.vel.z) }
+    if (S.pos.z > z1) { S.pos.z = cl(z1); S.vel.z = Math.min(0, S.vel.z) }
+  }
+  if (S.pos.y < CFG.floor) { S.pos.y = cl(CFG.floor); S.vel.y = Math.max(0, S.vel.y) }
+  if (S.pos.y > CFG.ceil) { S.pos.y = cl(CFG.ceil); S.vel.y = Math.min(0, S.vel.y) }
+  S.hover = S.tvel.lengthSq() < 0.001 && S.vel.length() < 0.4
+
+  // 姿态呈现(Mode2 加体感倾斜;FPS 平稳)
+  const tiltT = fps ? { r: 0, p: 0 } : { r: -strIn * 0.35, p: f * 0.3 }
+  S.roll += (tiltT.r - S.roll) * Math.min(1, 6 * dt); S.pitchTilt += (tiltT.p - S.pitchTilt) * Math.min(1, 6 * dt)
+  drone.position.copy(S.pos)
+  drone.rotation.set(S.pitchTilt, S.yaw, S.roll, 'YXZ')
+
+  // 采集级挂点:录制=指令流落盘(此处内存,实现票换 artifacts)
+  if (S.rec) S.recBuf.push({ t: +(performance.now() / 1000).toFixed(3), cmd: { vx: +S.vel.x.toFixed(2), vy: +S.vel.y.toFixed(2), vz: +S.vel.z.toFixed(2), wyaw: +S.yawRate.toFixed(1), pos: [+S.pos.x.toFixed(2), +S.pos.y.toFixed(2), +S.pos.z.toFixed(2)] } })
+}
+
+function doReset() {
+  S.pos.copy(CFG.spawn); S.vel.set(0, 0, 0); S.tvel.set(0, 0, 0)
+  S.yaw = CFG.yaw0; S.camPitch = 0; S.yawRate = 0; S.resetFlash = 1.2
+}
+function toggleCam() {
+  S.camMode = S.camMode === 'chase' ? 'fpv' : S.camMode === 'fpv' ? 'orbit' : 'chase'
+  if (S.camMode === 'orbit') { S.orbAz = S.yaw + Math.PI; S.orbEl = CFG.orbEl; S.orbDist = CFG.orbDist } // 从机尾方向起环绕
+  for (const b of document.querySelectorAll('#segCam button')) b.classList.toggle('on', b.dataset.v === S.camMode)
+}
+function toggleRec() {
+  S.rec = !S.rec
+  if (S.rec) { S.recBuf = []; S.recT0 = performance.now() / 1000 }
+}
+// 拍照=机载云台语义(非截图):从机体位置沿航向取景,机体/参考环/高度线不入画;
+// 「照片+位姿」=P1 缺陷检测「拍摄点」的最小单元(采集级挂点另一半)
+function doPhoto() {
+  photoCam.aspect = camera.aspect
+  FWD.set(Math.sin(S.yaw), 0, Math.cos(S.yaw))
+  photoCam.position.copy(S.pos).addScaledVector(FWD, 0.6).add(new THREE.Vector3(0, 0.15, 0))
+  const pitch = S.camMode === 'fpv' ? THREE.MathUtils.degToRad(S.camPitch) : 0   // FPV 视角俯仰随云台,其余水平
+  photoCam.rotation.set(pitch, S.yaw + Math.PI, 0, 'YXZ')
+  drone.visible = false; ring.visible = false; altLine.visible = false
+  renderer.render(scene, photoCam)
+  renderer.domElement.toBlob(b => {
+    drone.visible = true; ring.visible = true; altLine.visible = true
+    if (!b) { log('拍照失败(帧缓冲不可用)'); return }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(b)
+    a.download = `probe82-photo-${String(++S.photos).padStart(2, '0')}.png`; a.click(); URL.revokeObjectURL(a.href)
+  }, 'image/png')
+  const fl = document.getElementById('flash')
+  fl.style.opacity = 0.85; setTimeout(() => { fl.style.opacity = 0 }, 90)
+  log(`已拍照 #${S.photos + 1}(机载视角,不含机体) @ (${S.pos.x.toFixed(1)}, ${S.pos.y.toFixed(1)}, ${S.pos.z.toFixed(1)}) 航向 ${(((S.yaw * 180 / Math.PI) % 360 + 360) % 360).toFixed(0)}° 云台俯仰 ${(S.camMode === 'fpv' ? S.camPitch : 0).toFixed(0)}°`)
+}
+
+/* ============ 相机 ============ */
+const camPos = new THREE.Vector3(CFG.spawn.x - 12, CFG.spawn.y + 5, CFG.spawn.z - 12)
+function updateCam(dt) {
+  if (S.camMode === 'fpv') {
+    FWD.set(Math.sin(S.yaw), 0, Math.cos(S.yaw))
+    camera.position.copy(S.pos).addScaledVector(FWD, 1.0).add(new THREE.Vector3(0, 0.3, 0))
+    camera.rotation.set(THREE.MathUtils.degToRad(S.camPitch), S.yaw + Math.PI, 0, 'YXZ')
+    camPos.copy(camera.position)
+  } else if (S.camMode === 'orbit') {
+    // 第三人称自由环绕:鼠标拖拽=方位/仰角,滚轮=距离;世界系固定不随机头转(Sketchfab 手感)
+    const ce = Math.cos(S.orbEl), d = S.orbDist
+    let ideal = new THREE.Vector3(
+      S.pos.x + d * ce * Math.sin(S.orbAz),
+      Math.max(CFG.floor + 0.5, S.pos.y + d * Math.sin(S.orbEl)),
+      S.pos.z + d * ce * Math.cos(S.orbAz))
+    ideal = pullCameraClear(ideal)
+    camPos.lerp(ideal, 1 - Math.exp(-10 * dt))
+    camera.position.copy(camPos)
+    camera.lookAt(S.pos)
+  } else {
+    FWD.set(Math.sin(S.yaw), 0, Math.cos(S.yaw))
+    let ideal = S.pos.clone().addScaledVector(FWD, -10).add(new THREE.Vector3(0, 3.5, 0))
+    ideal = pullCameraClear(ideal)
+    camPos.lerp(ideal, 1 - Math.exp(-5 * dt))
+    camera.position.copy(camPos)
+    camera.lookAt(S.pos.x, S.pos.y + 0.5, S.pos.z)
+  }
+}
+// 环绕交互:左键拖拽转,滚轮拉远近距离(仅环绕档生效)
+renderer.domElement.addEventListener('mousedown', e => { if (S.camMode === 'orbit') S.orbDrag = true })
+addEventListener('mouseup', () => { S.orbDrag = false })
+addEventListener('mousemove', e => {
+  if (!S.orbDrag || S.camMode !== 'orbit') return
+  S.orbAz -= e.movementX * 0.005
+  S.orbEl = THREE.MathUtils.clamp(S.orbEl + e.movementY * 0.005, -0.5, 1.35)
+})
+renderer.domElement.addEventListener('wheel', e => {
+  if (S.camMode !== 'orbit') return
+  e.preventDefault()
+  S.orbDist = THREE.MathUtils.clamp(S.orbDist * (e.deltaY > 0 ? 1.12 : 1 / 1.12), CFG.orbDistMin, CFG.orbDistMax)
+}, { passive: false })
+
+/* ============ HUD ============ */
+const $ = id => document.getElementById(id)
+const els = { pad: $('chipPad'), map: $('chipMap'), cam: $('chipCam'), rec: $('chipRec'), safe: $('chipSafe'),
+  pos: $('telPos'), vel: $('telVel'), hdg: $('telHdg'), cmd: $('telCmd'), camTel: $('telCam'), cmdStream: $('hudCmd'),
+  legend: $('hudLegend'), labL: $('labL'), labR: $('labR'),
+  dotL: document.querySelector('#stkL .dot'), dotR: document.querySelector('#stkR .dot') }
+function log(msg) { $('hudLogTxt').textContent = '状态日志(训练级指令=遥测表指令行):\n' + msg }
+$('btnExport').onclick = () => {
+  if (!S.recBuf.length) { log('无可导出轨迹(先按 X 录制)'); return }
+  const blob = new Blob([JSON.stringify({ scene: 'kannonzaki', mapping: S.map, n: S.recBuf.length, frames: S.recBuf }, null, 1)], { type: 'application/json' })
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob)
+  a.download = `probe82-track-${S.recBuf.length}f.json`; a.click(); URL.revokeObjectURL(a.href)
+  log(`已导出 ${S.recBuf.length} 帧轨迹 JSON(采集级挂点=实现票换 artifacts 落盘)`)
+}
+function hud(inp) {
+  els.pos.textContent = `${S.pos.x.toFixed(1)} / ${S.pos.y.toFixed(1)} / ${S.pos.z.toFixed(1)}`
+  els.vel.textContent = S.vel.length().toFixed(2)
+  els.hdg.textContent = (((S.yaw * 180 / Math.PI) % 360 + 360) % 360).toFixed(0)
+  els.cmd.textContent = `${S.tvel.x.toFixed(1)} / ${S.tvel.y.toFixed(1)} / ${S.tvel.z.toFixed(1)} / ${S.yawRate.toFixed(0)}°/s`
+  els.camTel.textContent = `${camera.position.x.toFixed(1)} / ${camera.position.y.toFixed(1)} / ${camera.position.z.toFixed(1)}`
+  els.map.textContent = '映射:' + (S.map === 'fps' ? 'FPS' : 'Mode2')
+  els.cam.textContent = '相机:' + (S.camMode === 'fpv' ? 'FPV' : S.camMode === 'orbit' ? '环绕(拖拽/滚轮)' : '追尾')
+  els.rec.className = 'chip' + (S.rec ? ' on' : '')
+  els.rec.textContent = S.rec ? `● 录制中 ${S.recBuf.length} 帧(X 停/导出)` : '● 未录制(X)'
+  els.safe.className = 'chip' + (S.clampFlash > 0 ? ' clamp' : S.resetFlash > 0 ? ' reset' : S.hover ? ' hover' : '')
+  els.safe.textContent = S.clampFlash > 0 ? '边界钳制(演示安全兜底)' : S.resetFlash > 0 ? '已重置回出生点' : S.hover ? '回中悬停' : '—'
+  els.dotL.style.transform = inp.kb ? `translate(${inp.s * 30}px, ${-inp.f * 30}px)` : `translate(${inp.L * 30}px, ${inp.L2 * 30}px)`
+  els.dotR.style.transform = inp.kb ? `translate(${inp.yawIn * 30}px, ${-inp.pitchIn * 30}px)` : `translate(${inp.R * 30}px, ${inp.R2 * 30}px)`
+  const kbHelp = '键盘 <span class="k">WASD</span>移动 <span class="k">Q/E</span>升降 <span class="k">←→</span>偏航 <span class="k">↑↓</span>视角 <span class="k">C</span>相机 <span class="k">X</span>录制 <span class="k">P</span>拍照 <span class="k">R</span>重置'
+  const camHelp = '<span class="k">Y</span>相机 追尾/FPV/<b>环绕</b>(环绕档:左键拖拽转+滚轮拉近拉远) '
+  const photoHelp = '<span class="k">A</span>拍照(存 PNG+位姿) '
+  if (S.map === 'fps') {
+    els.labL.textContent = '移动'; els.labR.textContent = '视角'
+    els.legend.innerHTML = '左摇杆 移动 · 右摇杆 视角 · <b><span class="k">RT</span>升 <span class="k">LT</span>降 或 <span class="k">十字键↑↓</span></b> · ' + camHelp + photoHelp + '<span class="k">X</span>录制 <span class="k">B</span>重置 │ ' + kbHelp
+  } else {
+    els.labL.textContent = '油门/偏航'; els.labR.textContent = '前进/横移'
+    els.legend.innerHTML = '左摇杆 油门/偏航 · 右摇杆 前进/横移 · ' + camHelp + photoHelp + '<span class="k">X</span>录制 <span class="k">B</span>重置 │ ' + kbHelp
+  }
+}
+// 手柄连接事件
+function padChip(on) {
+  els.pad.className = 'chip ' + (on ? 'on' : 'off')
+  els.pad.textContent = on ? '🎮 Xbox 手柄已连接' : '🎮 未连接(键盘兜底)'
+}
+addEventListener('gamepadconnected', () => padChip(true))
+addEventListener('gamepaddisconnected', () => { padChip(false); S.vel.set(0, 0, 0); S.tvel.set(0, 0, 0) })
+if (pollPad()) padChip(true)
+
+/* ============ 变体切换(热切换,不重载) ============ */
+function applyVariant() {
+  document.body.className = 'ui-' + S.ui
+  resize()
+  const q = new URLSearchParams(); q.set('map', S.map); q.set('ui', S.ui)
+  history.replaceState(null, '', '?' + q)
+  for (const [seg, key] of [['segMap', 'map'], ['segUi', 'ui']]) {
+    for (const b of $(seg).querySelectorAll('button')) b.classList.toggle('on', b.dataset.v === S[key])
+  }
+}
+$('segMap').onclick = e => { if (e.target.dataset.v) { S.map = e.target.dataset.v; applyVariant() } }
+$('segUi').onclick = e => { if (e.target.dataset.v) { S.ui = e.target.dataset.v; applyVariant() } }
+$('segCam').onclick = e => { if (e.target.dataset.v) { S.camMode = e.target.dataset.v; for (const b of $('segCam').querySelectorAll('button')) b.classList.toggle('on', b.dataset.v === S.camMode) } }
+{ const q = new URLSearchParams(location.search); if (q.get('map')) S.map = q.get('map'); if (q.get('ui')) S.ui = q.get('ui') }
+applyVariant()
+
+/* ============ 主循环 ============ */
+let last = performance.now(), hudTs = 0
+function frame(now) {
+  requestAnimationFrame(frame)
+  fi++
+  const dt = Math.min((now - last) / 1000, 0.05); last = now
+  if (S.resetFlash > 0) S.resetFlash -= dt
+  const pad = pollPad()
+  let inp
+  if (pad) { inp = readPad(pad); S.padOn = true }   // 断连即零输入→速度平滑回零=悬停(演示兜底)
+  else { inp = readKeys(); S.padOn = false }
+  step(dt, inp)
+  updateCam(dt)
+  // 地面参考环+高度线(每 6 帧,缓存)
+  if (fi % 6 === 1) {
+    ray.set(S.pos, DOWN); ray.far = 400
+    const hit = ray.intersectObject(scene, true).find(h => !rayExcluded(h.object))
+    gyCache = hit ? hit.point.y : CFG.floor
+  }
+  const gy = gyCache
+  ring.position.set(S.pos.x, gy + 0.15, S.pos.z)
+  ring.material.color.setHex(S.clamp ? 0xff5d5d : 0x2bd97b)
+  altGeo.setFromPoints([S.pos.clone(), new THREE.Vector3(S.pos.x, gy, S.pos.z)])
+  if (now - hudTs > 100) { hudTs = now; hud(inp) }
+  renderer.render(scene, camera)
+}
+resize(); requestAnimationFrame(frame)
+window.__p82 = { S, camera, drone }   // 排查探针(票84 ?debugCam 同惯例),生产实现票不留
+</script>
+</body>
+</html>

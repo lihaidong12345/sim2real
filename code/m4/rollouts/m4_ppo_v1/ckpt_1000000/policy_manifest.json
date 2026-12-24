@@ -1,0 +1,19 @@
+{
+  "name": "ckpt_1000000",
+  "arch": "mlp_64_64_tanh",
+  "obs_dim": 45,
+  "act_dim": 12,
+  "obs_layout": [
+    "proj_gravity:3",
+    "gyro/2:3",
+    "cmd:3",
+    "(q-stance)/0.5:12",
+    "dq/5:12",
+    "last_act:12"
+  ],
+  "act_scale": 0.4,
+  "action_clip": 1.0,
+  "ctrl_dt": 0.02,
+  "robot": "unitree_b2",
+  "format": "npz-float32"
+}

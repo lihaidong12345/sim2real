@@ -1,0 +1,82 @@
+# 平台三件 compose（票据 25：backend + frontend + 自带 pg）。
+# 离线纪律（v1 compose.sitl.yml 同源）：镜像经开发机 build → docker save → 生产只 load，
+# 本文件不含任何拉取动作；build 段仅开发机首次产出镜像时使用。
+# 双轨口径：本 compose 的 backend = 容器编排面（任务API/视图/证据/Agent，SIM2REAL_DEPLOY=compose
+# 拒链路类任务）；实飞/训练链路由宿主原生后端 8421 承载（手册 §7）。
+#
+# 插值来源：docker/.env（gitignored）——SIM2REAL_PG_ADMIN_USER/PASSWORD/DB 须与
+# code/platform/backend/.env 同名值一致（bootstrap 用管理员账号在自带 pg 建库）。
+#
+# 对外暴露：后端没有认证。三个服务的宿主端口默认只绑 127.0.0.1，仅本机可访问；要让局域网访问，
+# 在 docker/.env 设 SIM2REAL_BIND_ADDRESS=0.0.0.0，前提是所在网络可信。接口文档在容器里关闭。
+name: sim2real-platform
+
+services:
+  pg:
+    image: pgvector/pgvector:pg16            # 离线 load，不拉取
+    container_name: sim2real-postgres
+    restart: unless-stopped                  # C24：平台自带 PG 容器开机自启
+    environment:
+      POSTGRES_USER: ${SIM2REAL_PG_ADMIN_USER:-demo}
+      POSTGRES_PASSWORD: ${SIM2REAL_PG_ADMIN_PASSWORD:?docker/.env 缺 SIM2REAL_PG_ADMIN_PASSWORD（与 backend/.env 同值）}
+      POSTGRES_DB: ${SIM2REAL_PG_ADMIN_DB:-postgres}
+    ports:
+      - "${SIM2REAL_BIND_ADDRESS:-127.0.0.1}:5434:5432"   # 宿主 5434 避让 demo-postgres(5433)
+    volumes:
+      - sim2real_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${SIM2REAL_PG_ADMIN_USER:-demo} -d postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  backend:
+    image: sim2real/platform-backend:0.1
+    build:
+      context: ..
+      dockerfile: docker/backend.Dockerfile
+    container_name: sim2real-backend
+    restart: unless-stopped
+    ports:
+      - "${SIM2REAL_BIND_ADDRESS:-127.0.0.1}:8422:8421"   # 宿主 8422 避让宿主原生后端(8421)，双轨并存
+    environment:
+      SIM2REAL_DEPLOY: compose               # 链路守卫开关（票据 25）
+      SIM2REAL_PG_HOST: pg                   # compose 网络内服务名（覆盖 .env 的 127.0.0.1）
+      SIM2REAL_PG_PORT: "5432"
+      SIM2REAL_API_HOST: 0.0.0.0             # 容器内的监听地址（nginx 经 compose 网络访问）；对外范围由 ports 决定
+      SIM2REAL_API_DOCS_ENABLED: "false"     # 后端没有认证：容器里不开 /docs、/redoc、/openapi.json
+    env_file:
+      - ../code/platform/backend/.env        # GLM Key 等；不入 git；environment 优先级更高
+    volumes:
+      - ../code/platform/backend/.env:/sim2real/code/platform/backend/.env:ro
+      - ../.scratch/evidence:/sim2real/.scratch/evidence
+      - ../assets:/sim2real/assets:ro
+      - ../datasets:/sim2real/datasets:ro
+      - ../code/m2a:/sim2real/code/m2a:ro
+      - ../code/m2b:/sim2real/code/m2b:ro
+      - ../code/platform/frontend/public:/sim2real/code/platform/frontend/public:ro
+      # 训练结果：训练回放页和 YOLO 效果页读取。后端按仓库相对路径找这些目录，所以挂到容器里同样的位置。
+      # 只读：容器面只查看训练结果，保存备注会失败（《Docker迁移手册》§6.3）。
+      - ../code/m4/runs:/sim2real/code/m4/runs:ro
+      - ../code/m4/rollouts:/sim2real/code/m4/rollouts:ro
+      - ../code/m4/gateway_runs:/sim2real/code/m4/gateway_runs:ro
+      - ../code/yolo/runs:/sim2real/code/yolo/runs:ro
+      - ../code/platform/backend/app/runners/assets/m4_platform/runs:/sim2real/code/platform/backend/app/runners/assets/m4_platform/runs:ro
+    depends_on:
+      pg:
+        condition: service_healthy
+
+  frontend:
+    image: sim2real/platform-frontend:0.1
+    build:
+      context: ..
+      dockerfile: docker/frontend.Dockerfile
+    container_name: sim2real-frontend
+    restart: unless-stopped
+    ports:
+      - "${SIM2REAL_BIND_ADDRESS:-127.0.0.1}:8090:80"     # 浏览器入口（编排面全流程走此端口）
+    depends_on:
+      - backend
+
+volumes:
+  sim2real_pgdata:

@@ -1,0 +1,18 @@
+<mujoco model="b2 m4p_probe_hfpos">
+  <include file="b2.xml"/>
+  <asset>
+    <hfield name="m4p_hf_curriculum" nrow="61" ncol="161"
+            size="4.000 1.500 1.000 0.001"/>
+  </asset>
+  <statistic center="0 0 0.3" extent="3.0"/>
+  <visual>
+    <headlight diffuse="0.6 0.6 0.6" ambient="0.3 0.3 0.3" specular="0 0 0"/>
+    <global azimuth="-120" elevation="-25"/>
+  </visual>
+  <worldbody>
+    <light pos="0 0 3" dir="0 0 -1" directional="true"/>
+    <geom name="floor" size="0 0 0.05" type="plane" rgba="0.35 0.4 0.45 1"/>
+    <geom name="m4p_hf_curriculum" type="hfield" hfield="m4p_hf_curriculum" group="1"
+          pos="4.000 0 0" contype="1" conaffinity="1" rgba="0.55 0.52 0.47 1"/>
+  </worldbody>
+</mujoco>

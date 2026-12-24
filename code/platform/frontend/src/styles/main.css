@@ -1,0 +1,817 @@
+/* ============================================================
+   平台设计基线 —— 移植自原型《实境仿真训练平台原型.html》
+   （Palantir 风：中性近黑底 / 1px 发丝线 / 哑光青绿单强调 /
+     等宽数据标签 / 左固定深色侧边栏；见 原型目录 design-spec.md
+     与 direction-approved.md，2026-08-26 用户拍板「B Palantir 风」）
+   Element Plus 保留给后续功能性视图；M0′ 页面视觉全部走本文件。
+   ============================================================ */
+
+:root {
+  /* —— 背景 —— */
+  --bg-root: #111214;
+  --bg-panel: #1a1c20;
+  --bg-elevated: #22252a;
+  --bg-hover: #2e3138; /* 悬停态（比 elevated 再亮一档） */
+  /* 票104 P0-7：主面板底别名（原被 .ai-draft / AgentPanel 引用但从未定义） */
+  --bg-primary: #1a1c20;
+  --bg-canvas: #101418; /* 3D 视口/画布底（比 --bg-root 更沉，避免与 UI 面板混层） */
+  --bg-diagram: #16171a; /* 2D 示意画布（航线 SVG / 场景预览） */
+  --bg-inset: #151a20; /* HUD / 内嵌浮层底 */
+  --bg-hud: rgba(10, 14, 18, 0.72); /* 视口半透明读数底 */
+  --bg-fullscreen: #000;
+  /* 3D 视口覆层底（--bg-root 的 alpha 变体，票据 15） */
+  --overlay: rgba(17, 18, 20, 0.82);
+  --overlay-soft: rgba(17, 18, 20, 0.35);
+  --overlay-faint: rgba(17, 18, 20, 0.55);
+
+  /* —— 线 —— */
+  --border: #2a2d33;
+  --border-subtle: #1f2126;
+  --border-strong: #3a3d44;
+
+  /* —— 文本 —— */
+  --text-primary: #d0d4da;
+  /* 票103：灰字底线 #8a8f98；muted 只留给分类标题，说明文字一律用 secondary */
+  --text-secondary: #8a8f98;
+  --text-muted: #8a8f98;
+  --text-inverse: #111214; /* 亮底/琥珀徽标上的深色字 */
+  --text-on-accent: #fff; /* 青绿强调底上的文字 */
+
+  /* —— 强调（青绿单强调） —— */
+  --accent: #3d9e8e;
+  --accent-dim: #2a7a6d;
+  --accent-text: #4dbfaa;
+  --accent-soft: rgba(61, 158, 142, 0.1);
+
+  /* —— 语义色（票104：danger #c45c5c→#d97474，12px 文字三档背景 ≥4.91:1） —— */
+  --danger: #d97474;
+  --danger-text: #e08a8a;
+  --danger-border: #6b3a3a;
+  --danger-bg: rgba(217, 116, 116, 0.12);
+  --warning: #c49a3c;
+  --warning-text: #d9b03f;
+  --warning-border: #6b5a2a;
+  --warning-bg: rgba(196, 154, 60, 0.12);
+  --success: #3d9e8e;
+  --success-text: #5da87a;
+  --success-border: #3a6b4a;
+  --success-bg: rgba(93, 168, 122, 0.12);
+  --info: #6fa8ff; /* 中性信息强调（自动插入航点等） */
+  --relay: #22d3ee; /* 双视口接力交棒 chip */
+
+  /* —— 状态档（HUD/遥测亮色，非正文） —— */
+  --status-ok: #46d97a;
+  --status-warn: #d9b03f;
+  --status-error: #e05a4a;
+  --status-ok-border: #2f5c40;
+  --status-warn-border: #5c512f;
+  --alert-bg: rgba(93, 32, 32, 0.85);
+  --alert-text: #ffd9d7;
+
+  /* —— 数据可视化序列（暗底 6 色，禁紫） —— */
+  --viz-1: #4dbfaa;
+  --viz-2: #d9b03f;
+  --viz-3: #3f8fbf;
+  --viz-4: #d9534f;
+  --viz-5: #4dbf7a;
+  --viz-6: #9aa4b2;
+  --viz-7: #e08a4a;
+  --viz-8: #8fbf4d;
+
+  --mono: "Consolas", "Courier New", "Liberation Mono", monospace;
+  /* 票 107 断点体系：sm 640 / md 1024 / lg 1280 / xl 1536（另 1366=紧凑桌面档，
+   * 驱动侧栏自动收窄与统计卡 4→2 列）。
+   * 注：CSS @media 不支持 var()，下列变量为文档化取值源（DESIGN_TOKENS.md 同步记录），
+   *     媒体查询以同字面值落地——调整断点时本区与各 @media 两处同步。 */
+  --bp-sm: 640px;
+  --bp-md: 1024px;
+  --bp-lg: 1280px;
+  --bp-xl: 1536px;
+  --bp-desktop-compact: 1366px;
+  --sidebar-w: 232px;
+  --sidebar-w-collapsed: 48px; /* 票 107：侧栏收窄态（图标列） */
+  --topbar-h: 48px;
+  /* 票103：Element Plus 圆角复位（方角工业风；圆形元素保留 100%） */
+  --el-border-radius-base: 2px;
+  --el-border-radius-small: 2px;
+  --el-border-radius-round: 2px;
+  /* --el-border-radius-circle 沿用 EP 默认 100%，仅圆形状态点/编号徽标使用 */
+}
+
+/* ===== BASE ===== */
+html,
+body,
+#app {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: -apple-system, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text-primary);
+  background: var(--bg-root);
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: var(--bg-root); }
+::-webkit-scrollbar-thumb { background: var(--border); }
+::-webkit-scrollbar-thumb:hover { background: var(--border-strong); }
+
+/* 票 109：键盘焦点态（focus-visible 只在键盘导航时出现，不干扰鼠标点击；
+ * 青绿 1px 外描边 + 1px 间距，Palantir 发丝线语言） */
+:focus-visible {
+  outline: 1px solid var(--accent-text);
+  outline-offset: 1px;
+}
+.nav-item:focus-visible { outline-offset: -1px; }
+
+/* ===== APP SHELL ===== */
+.app-shell { display: flex; height: 100vh; width: 100vw; }
+.main-area { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+.content { flex: 1; overflow-y: auto; padding: 24px 28px; }
+
+/* —— 【原型·票121】外壳与演示模式（不带参数零影响） —— */
+.app-shell.chrome .topbar {
+  box-shadow: inset 0 -1px 0 var(--accent-dim), inset 0 1px 0 rgba(77, 191, 170, 0.18);
+}
+.chrome-ops {
+  font-family: var(--mono);
+  font-size: 12px;
+  letter-spacing: 1px;
+  color: var(--accent-text);
+  border: 1px solid var(--accent-dim);
+  background: var(--accent-soft);
+  padding: 2px 8px;
+}
+.chrome-watermark {
+  font-family: var(--mono);
+  font-size: 12px;
+  letter-spacing: .6px;
+  color: var(--text-secondary);
+}
+.present-toggle { padding: 3px 10px; font-size: 12px; }
+
+/* 演示模式 = 应用内 focus：隐藏侧栏/顶栏，内容区铺满；不是浏览器 Fullscreen */
+.app-shell.present { height: 100dvh; }
+.app-shell.present .sidebar,
+.app-shell.present .topbar { display: none; }
+.app-shell.present .main-area { height: 100dvh; }
+.app-shell.present .content { padding: 0; overflow: hidden; }
+
+
+/* ===== SIDEBAR ===== */
+.sidebar {
+  width: var(--sidebar-w);
+  min-width: var(--sidebar-w);
+  background: var(--bg-panel);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  transition: width .15s ease;
+}
+
+/* —— 票 107：侧栏收窄态（≤1366 自动 / 手动钉住收起均可；图标列 48px，
+ *    文字与上下文面板隐藏，悬停/聚焦时以 title 提示原标签） —— */
+.sidebar.collapsed { width: var(--sidebar-w-collapsed); min-width: var(--sidebar-w-collapsed); }
+.sidebar.collapsed .brand-name,
+.sidebar.collapsed .nav-item span,
+.sidebar.collapsed .nav-badge,
+.sidebar.collapsed .sidebar-section-title,
+.sidebar.collapsed .sidebar-foot,
+.sidebar.collapsed .ctx-root { display: none; }
+.sidebar.collapsed .sidebar-brand { padding: 10px 0; justify-content: center; }
+.sidebar.collapsed .nav-item { justify-content: center; padding: 9px 0; }
+
+.sidebar-brand {
+  padding: 14px 16px 10px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: .3px;
+  color: var(--text-secondary);
+  border-bottom: 1px solid var(--border-subtle);
+  /* 票 107：brand 行含折叠开关（展开态两端对齐；收窄态按钮居中） */
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sidebar-brand .brand-accent { color: var(--accent-text); }
+
+.sidebar-collapse-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  cursor: pointer;
+  color: var(--text-secondary);
+  background: transparent;
+  border: 1px solid var(--border);
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1;
+  flex: none;
+  transition: background .12s, color .12s;
+}
+.sidebar-collapse-btn:hover { background: var(--bg-elevated); color: var(--text-primary); }
+
+.sidebar-section { padding: 12px 0 4px; }
+
+/* 票 108 P2-6：分组标题 12px、取消 uppercase 对中文的套用（uppercase 对中文零视觉作用
+ * 且 letter-spacing .8px 配 11px 显零碎；微标签 11px 仅保留给大写英文分类标题场景） */
+.sidebar-section-title {
+  padding: 0 16px 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  letter-spacing: .3px;
+}
+
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 16px;
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--text-secondary);
+  border-left: 2px solid transparent;
+  transition: background .12s, color .12s, border-color .12s;
+  user-select: none;
+}
+
+.nav-item:hover:not(.disabled) { background: var(--bg-elevated); color: var(--text-primary); }
+
+.nav-item.active {
+  background: var(--bg-elevated);
+  color: var(--accent-text);
+  border-left-color: var(--accent);
+}
+
+.nav-item.disabled { opacity: .45; cursor: default; }
+
+.nav-item svg {
+  width: 16px;
+  height: 16px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.5;
+  flex-shrink: 0;
+}
+
+.nav-badge {
+  margin-left: auto;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--text-secondary);
+  border: 1px solid var(--border);
+  padding: 0 4px;
+  letter-spacing: .5px;
+}
+
+.sidebar-foot {
+  margin-top: auto;
+  padding: 10px 16px;
+  border-top: 1px solid var(--border-subtle);
+  font-size: 12px;
+  font-family: var(--mono);
+  color: var(--text-secondary);
+}
+
+/* ===== TOPBAR ===== */
+.topbar {
+  height: var(--topbar-h);
+  min-height: var(--topbar-h);
+  background: var(--bg-panel);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  padding: 0 20px;
+  gap: 10px;
+}
+
+/* 票 106：顶栏件不换行不收缩（件数增多后防折行破版；spacer 保持弹性） */
+.topbar > * { flex-shrink: 0; }
+.topbar > .topbar-spacer { flex: 1; min-width: 0; }
+.topbar-project, .cat-btn, .chrome-ops, .chrome-watermark, .present-toggle, .topbar-user { white-space: nowrap; }
+
+.topbar-project {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+}
+
+/* —— 票 106 P2-3：项目选择器（可切换静态列表，102-Q3 口径）—— */
+.topbar-project-root { position: relative; }
+button.topbar-project { cursor: pointer; font-family: inherit; background: var(--bg-panel); transition: background .12s; }
+.topbar-project:hover, .topbar-project.on { background: var(--bg-elevated); }
+.proj-menu {
+  position: absolute;
+  top: 36px;
+  left: 0;
+  width: 250px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, .5);
+  z-index: 800;
+}
+.proj-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 12px;
+  font-size: 13px;
+  color: var(--text-primary);
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--border-subtle);
+  cursor: pointer;
+  font-family: inherit;
+  text-align: left;
+}
+.proj-item:hover { background: var(--bg-elevated); }
+.proj-item.active { color: var(--accent-text); }
+.proj-item-sub { font-size: 11px; color: var(--text-secondary); }
+.proj-foot {
+  padding: 6px 12px;
+  font-size: 10px;
+  color: var(--text-muted);
+}
+
+/* —— 票 106 P1-4：后端状态二级状态点（撤出 C 位后的 compact 形态）—— */
+.topbar-api-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--border);
+  flex: none;
+}
+.topbar-api-dot.live { background: var(--accent); }
+.topbar-api-dot.off { background: var(--danger); }
+
+/* 票 106：窄屏顶栏防破版守卫（票 107 已建统一断点体系；1440=xl 1536 与紧凑档 1366 之间的
+ * 顶栏装饰件档，纯装饰非功能）
+ * ≤1440 隐藏演示模式装饰件（chrome-ops 徽标/watermark） */
+@media (max-width: 1440px) {
+  .chrome-ops, .chrome-watermark { display: none; }
+}
+
+/* ===== 票 107 响应式统一收编 =====
+ * 双栏/多栏布局统一收窄：≤md(1024) 单列堆叠。视图只挂 .layout-collapse 类名，
+ * 媒体查询单一来源在本文件（旧 1100/1200px 各自为政补丁已清零，grep 可验）。
+ * 选择器用 .content .layout-collapse 提权，压过各视图 scoped 样式的同特异性列宽定义。 */
+@media (max-width: 1024px) {
+  .content .layout-collapse { grid-template-columns: 1fr; }
+}
+
+.category-switch { display: flex; border: 1px solid var(--border); margin-left: 8px; }
+
+.cat-btn {
+  padding: 4px 14px;
+  font-size: 12px;
+  cursor: pointer;
+  color: var(--text-secondary);
+  background: transparent;
+  border: none;
+  font-family: inherit;
+  transition: background .12s, color .12s;
+}
+
+.cat-btn.active { background: var(--accent-dim); color: var(--text-on-accent); }
+.cat-btn:hover:not(.active) { background: var(--bg-elevated); }
+.topbar-spacer { flex: 1; }
+.topbar-user { font-size: 12px; color: var(--text-secondary); font-family: var(--mono); }
+
+/* ===== VIEW HEADER ===== */
+.view-head { margin-bottom: 18px; }
+.view-head h1 { font-size: 16px; font-weight: 600; margin: 0 0 2px; }
+.view-head .view-sub { font-size: 12px; color: var(--text-secondary); font-family: var(--mono); letter-spacing: .3px; }
+
+/* ===== PANELS & STAT CARDS ===== */
+.panel { background: var(--bg-panel); border: 1px solid var(--border); padding: 16px 18px; }
+
+.panel-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  letter-spacing: .5px;
+  text-transform: uppercase;
+  margin-bottom: 12px;
+}
+
+.stat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 20px; }
+/* 票 107：紧凑桌面档（≤1366）统计卡 4→2 列 */
+@media (max-width: 1366px) {
+  .stat-grid { grid-template-columns: repeat(2, 1fr); }
+}
+.stat-card { background: var(--bg-panel); border: 1px solid var(--border); padding: 14px 16px; }
+.stat-label { font-size: 12px; color: var(--text-secondary); margin-bottom: 4px; letter-spacing: .3px; }
+.stat-value { font-size: 22px; font-weight: 600; color: var(--text-primary); font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.stat-unit { font-size: 12px; color: var(--text-secondary); margin-left: 4px; font-family: var(--mono); }
+.stat-sub { font-size: 12px; color: var(--text-secondary); margin-top: 4px; font-family: var(--mono); }
+
+/* ===== TABLE ===== */
+.data-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+
+.data-table th {
+  text-align: left;
+  padding: 8px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  letter-spacing: .4px;
+  text-transform: uppercase;
+  border-bottom: 1px solid var(--border);
+}
+
+.data-table td { padding: 8px 12px; border-bottom: 1px solid var(--border-subtle); color: var(--text-secondary); }
+.data-table tr.clickable { cursor: pointer; }
+.data-table tr:hover td { background: var(--bg-elevated); color: var(--text-primary); }
+.data-table tr.selected td { background: var(--bg-elevated); color: var(--text-primary); }
+/* 票103：数据值等宽（表格外的 ID/时间戳/数值同样适用） */
+.mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+
+.table-empty {
+  padding: 28px 0;
+  text-align: center;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+/* ===== TAG ===== */
+.tag {
+  display: inline-block;
+  padding: 1px 7px;
+  font-size: 12px;
+  font-family: var(--mono);
+  letter-spacing: .2px;
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+}
+
+.tag.running { border-color: var(--accent-dim); color: var(--accent-text); }
+.tag.done { border-color: var(--success-border); color: var(--success-text); }
+.tag.error { border-color: var(--danger-border); color: var(--danger); }
+.tag.warn { border-color: var(--warning-border); color: var(--warning); }
+/* 票110：未实现但已排期（roadmap）——虚线与「已覆盖」实线明确区分 */
+.tag.roadmap { border-color: var(--border-strong); color: var(--text-secondary); border-style: dashed; }
+
+/* ===== BUTTON ===== */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 16px;
+  font-size: 12px;
+  font-family: inherit;
+  cursor: pointer;
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  transition: background .12s;
+}
+
+.btn:hover { background: var(--bg-hover); }
+.btn:disabled { opacity: .5; cursor: default; }
+.btn-primary { background: var(--accent-dim); border-color: var(--accent-dim); color: var(--text-on-accent); }
+.btn-primary:hover { background: var(--accent); }
+.btn-danger-plain { background: transparent; border-color: var(--danger-border); color: var(--danger); }
+.btn-danger-plain:hover { background: var(--danger-bg); }
+.btn-group { display: flex; gap: 8px; margin-top: 16px; }
+
+/* 票84 v1.2:观察点按钮(Sketchfab 标注风格:深色方角底+编号圆徽),预览/回放/监控三视图共用；票103 圆角清零 */
+.vp-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 12px 2px 3px;
+  font-size: 12px;
+  font-family: inherit;
+  cursor: pointer;
+  border: 1px solid rgba(255, 255, 255, .16);
+  border-radius: 2px;
+  background: rgba(22, 22, 22, .78);
+  color: var(--text-on-accent);
+  pointer-events: auto; /* 舞台覆盖层(vp-list)内须显式开启,否则 canvas 拦截点击(票83 实坑) */
+  transition: background .12s, border-color .12s;
+}
+.vp-btn:hover { background: rgba(52, 52, 52, .92); border-color: rgba(255, 255, 255, .38); }
+.vp-btn .num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, .14);
+  border: 1px solid rgba(255, 255, 255, .55);
+  font-size: 12px;
+  font-weight: 700;
+  flex: none;
+}
+
+/* ===== FORM ===== */
+.form-row { margin-bottom: 12px; }
+.form-label { display: block; font-size: 12px; color: var(--text-secondary); margin-bottom: 4px; }
+
+.form-input {
+  width: 100%;
+  padding: 6px 10px;
+  font-size: 14px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  color: var(--text-primary);
+  font-family: inherit;
+  outline: none;
+}
+
+.form-input:focus { border-color: var(--accent-dim); }
+
+.checkbox-group { display: flex; gap: 16px; }
+.checkbox-item { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-secondary); cursor: pointer; }
+.checkbox-item input { accent-color: var(--accent); }
+
+.switch-row { display: flex; align-items: center; gap: 10px; }
+
+.toggle-switch {
+  width: 36px;
+  height: 18px;
+  background: var(--border);
+  position: relative;
+  cursor: pointer;
+  transition: background .15s;
+  flex-shrink: 0;
+}
+
+.toggle-switch.on { background: var(--accent-dim); box-shadow: inset 0 0 0 1px var(--accent); }
+
+/* 票19 遗留③核销：on/off 旋钮同色难辨——on 态旋钮转主题色 */
+.toggle-switch.on::after { background: var(--accent); }
+
+.toggle-switch::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  background: var(--text-primary);
+  transition: left .15s;
+}
+
+.toggle-switch.on::after { left: 20px; }
+.toggle-label { font-size: 12px; color: var(--text-secondary); }
+
+/* ===== PROGRESS ===== */
+.progress-bar-bg { width: 100%; height: 6px; background: var(--bg-elevated); }
+.progress-bar-fill { height: 100%; background: var(--accent); transition: width .3s; }
+.progress-cell { display: flex; align-items: center; gap: 8px; }
+.progress-cell .progress-bar-bg { width: 90px; }
+.progress-val { font-family: var(--mono); font-size: 12px; color: var(--text-secondary); min-width: 38px; text-align: right; font-variant-numeric: tabular-nums; }
+
+/* ===== STATUS BAR / DOT ===== */
+.status-bar {
+  display: flex;
+  gap: 16px;
+  padding: 8px 14px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  font-size: 12px;
+  align-items: center;
+}
+
+.status-item { display: flex; align-items: center; gap: 6px; }
+.status-item .label { color: var(--text-secondary); }
+.status-item .val { color: var(--text-primary); font-family: var(--mono); font-variant-numeric: tabular-nums; }
+
+.status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--border); }
+.status-dot.live { background: var(--accent); animation: pulse 2s infinite; }
+.status-dot.off { background: var(--danger); }
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: .4; }
+}
+
+/* ===== STEP STRIP（原型 wizard-step 语言） ===== */
+.step-strip { display: flex; border: 1px solid var(--border); margin-bottom: 14px; }
+
+.step-cell {
+  flex: 1;
+  padding: 10px 16px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  background: var(--bg-panel);
+  border-right: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.step-cell:last-child { border-right: none; }
+.step-cell.active { background: var(--bg-elevated); color: var(--accent-text); }
+.step-cell.completed { color: var(--text-secondary); }
+
+.step-num {
+  font-family: var(--mono);
+  font-size: 12px;
+  width: 20px;
+  height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.step-cell.active .step-num { border-color: var(--accent-dim); color: var(--accent-text); }
+.step-cell.completed .step-num { border-color: var(--success-border); color: var(--success-text); }
+
+/* ===== LOG PANEL ===== */
+.log-panel {
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  padding: 10px 14px;
+  overflow-y: auto;
+}
+
+.log-line {
+  font-size: 12px;
+  font-family: var(--mono);
+  color: var(--text-secondary);
+  padding: 2px 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.log-line .ts { color: var(--text-secondary); margin-right: 8px; }
+.log-line .msg { color: var(--text-primary); }
+.log-line.warn .msg { color: var(--warning); }
+.log-line.err .msg { color: var(--danger); }
+.log-line.ok .msg { color: var(--accent-text); }
+
+/* ===== MODAL ===== */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, .6);
+  z-index: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.modal-box {
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  padding: 24px 28px;
+  min-width: 420px;
+  max-width: 560px;
+}
+
+.modal-title { font-size: 14px; font-weight: 600; color: var(--text-primary); margin-bottom: 12px; }
+.modal-body { font-size: 14px; color: var(--text-secondary); margin-bottom: 16px; line-height: 1.6; }
+.modal-nav { display: flex; gap: 8px; margin-top: 16px; justify-content: flex-end; }
+
+/* ===== TOAST ===== */
+.toast-container {
+  position: fixed;
+  top: 60px;
+  right: 24px;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.toast {
+  padding: 10px 18px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--accent-dim);
+  color: var(--text-primary);
+  font-size: 14px;
+  opacity: 0;
+  transform: translateX(20px);
+  transition: opacity .3s, transform .3s;
+}
+
+.toast.show { opacity: 1; transform: translateX(0); }
+.toast.err { border-color: var(--danger-border); color: var(--danger); }
+
+/* ===== 空态：点云网格纹理（原型视觉母题） ===== */
+.cloud-placeholder {
+  position: relative;
+  min-height: 180px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+
+.cloud-placeholder .grid-overlay {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(var(--border-subtle) 1px, transparent 1px),
+    linear-gradient(90deg, var(--border-subtle) 1px, transparent 1px);
+  background-size: 40px 40px;
+  opacity: .5;
+}
+
+.cloud-placeholder .dots {
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(circle, var(--accent-dim) 1px, transparent 1px);
+  background-size: 20px 20px;
+  opacity: .3;
+  mask-image: radial-gradient(ellipse at 40% 60%, black 30%, transparent 70%);
+  -webkit-mask-image: radial-gradient(ellipse at 40% 60%, black 30%, transparent 70%);
+}
+
+.cloud-placeholder .placeholder-text {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-family: var(--mono);
+  color: var(--text-secondary);
+  letter-spacing: .3px;
+}
+
+/* ===== M3' 通用（快捷操作条/向导/行业卡片/算力池/工作流条） ===== */
+.quick-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+}
+.quick-actions .btn {
+  text-decoration: none;
+}
+.wizard-steps { display: flex; gap: 8px; margin: 10px 0 12px; }
+.wizard-step {
+  display: flex; align-items: center; gap: 6px;
+  font-size: 12px; color: var(--text-secondary);
+  border: 1px solid var(--border); padding: 5px 12px;
+}
+.wizard-step.active { color: var(--text-primary); border-color: var(--accent-dim); }
+/* 票104 P0-8：原此处重复定义 .step-num（覆盖上方结构定义，数字恒青、状态语义失效）。
+ * 结构/尺寸/默认色只保留 STEP STRIP 区一处；向导态只补状态色，不再重定义组件。 */
+.wizard-step.active .step-num { color: var(--accent-text); }
+
+/* ===== 线性 SVG 图标（票104 P0-6：全站禁 emoji） ===== */
+.ui-icon {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vertical-align: -2px;
+}
+
+.ui-icon.inline { margin-right: 4px; }
+
+/* —— M4′ Agent GLM（票据 18）：AI 标记 tag / 确认卡警示边 —— */
+.tag.ai { border-color: var(--accent-dim); color: var(--accent-text); background: var(--accent-soft); }
+
+/* M4′ AI 日报正文（GLM 输出，pre-wrap 保留 markdown 换行结构） */
+.report-body {
+  white-space: pre-wrap;
+  font-size: 14px;
+  line-height: 1.8;
+  color: var(--text-primary);
+  font-family: var(--mono);
+}
+
+/* M4′ AI 草稿卡（语义标注/材质建议人工确认区） */
+.ai-draft {
+  border: 1px solid var(--border);
+  background: var(--bg-primary);
+  padding: 10px 12px;
+  margin-top: 8px;
+}
+.ai-draft-head {
+  font-size: 12px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin-bottom: 8px;
+}
